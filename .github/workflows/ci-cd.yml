@@ -49,6 +49,7 @@ jobs:
         with:
           name: open-next-bundle
           path: .open-next
+          include-hidden-files: true
 
   deploy-staging:
     name: Staging Deploy & E2E Smoke Tests
