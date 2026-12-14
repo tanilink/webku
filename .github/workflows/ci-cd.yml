@@ -94,7 +94,7 @@ jobs:
           E2E_BASE_URL: ${{ steps.deploy_staging.outputs.url }}
         run: |
           echo "Verifying Staging Worker at $E2E_BASE_URL"
-          curl -fsS "$E2E_BASE_URL/api/v1/health"
+          curl -fsS --retry 8 --retry-delay 3 --retry-all-errors "$E2E_BASE_URL/api/v1/health"
           npx playwright install --with-deps chromium
           npx playwright test --grep-invert "Admin CMS" --reporter=list
 
@@ -146,7 +146,7 @@ jobs:
       - name: Post-deployment health check
         run: |
           PROD_URL="${{ steps.deploy_prod.outputs.url }}"
-          curl -fsS "$PROD_URL/api/v1/health"
-          curl -fsS -o /dev/null "$PROD_URL/id"
-          curl -fsS -o /dev/null "$PROD_URL/en"
-          curl -fsS -o /dev/null "$PROD_URL/sitemap.xml"
+          curl -fsS --retry 8 --retry-delay 3 --retry-all-errors "$PROD_URL/api/v1/health"
+          curl -fsS --retry 4 --retry-delay 2 -o /dev/null "$PROD_URL/id"
+          curl -fsS --retry 4 --retry-delay 2 -o /dev/null "$PROD_URL/en"
+          curl -fsS --retry 4 --retry-delay 2 -o /dev/null "$PROD_URL/sitemap.xml"
