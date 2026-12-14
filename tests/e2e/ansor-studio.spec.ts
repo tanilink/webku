@@ -95,9 +95,15 @@ test.describe('Ansor Studio 2.0 — Admin CMS & Authorization E2E', () => {
     await expect(page.getByRole('status')).toContainText(/berhasil dibuat/i);
 
     // Publish the draft product
-    const row = page.locator('div', { hasText: `/${slug}` }).filter({ hasText: 'draft' }).first();
+    const row = page.locator(`[data-product-slug="${slug}"]`);
     await row.getByRole('button', { name: 'Publish' }).click();
     await expect(page.getByRole('status')).toContainText(/published/i);
+
+    // Edit the published product via UI Edit mode
+    await row.getByRole('button', { name: 'Edit' }).click();
+    await page.locator('input[placeholder="Judul (ID)"]').fill('E2E Test Product Edited');
+    await page.getByRole('button', { name: /Simpan Perubahan/i }).click();
+    await expect(page.getByRole('status')).toContainText(/tersimpan/i);
 
     // Check Revisions tab
     await page.getByRole('button', { name: 'Revisions' }).click();
@@ -110,8 +116,8 @@ test.describe('Ansor Studio 2.0 — Admin CMS & Authorization E2E', () => {
     await page.getByRole('button', { name: /Simpan Redirect/i }).click();
     await expect(page.locator(`text=/legacy-${slug}`)).toBeVisible();
 
-    // Verify created product renders publicly on standalone URL
+    // Verify edited product renders publicly on standalone URL
     await page.goto(`/id/products/${slug}`);
-    await expect(page.locator('h1')).toContainText('E2E Test Product');
+    await expect(page.locator('h1')).toContainText('E2E Test Product Edited');
   });
 });

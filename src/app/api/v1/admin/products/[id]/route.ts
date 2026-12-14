@@ -6,6 +6,14 @@ import { products, productTranslations } from '@/db/schema';
 import { recordAuditLog, requireAdminApi } from '@/lib/security/auth';
 import { createProductSnapshot, saveRevisionSnapshot } from '@/lib/cms/revisions';
 
+const TranslationPatchSchema = z.object({
+  title: z.string().trim().min(2).max(120).optional(),
+  tagline: z.string().trim().min(2).max(240).optional(),
+  overviewMd: z.string().trim().min(2).optional(),
+  seoTitle: z.string().trim().max(160).optional(),
+  seoDescription: z.string().trim().max(320).optional(),
+});
+
 const UpdateProductSchema = z.object({
   categoryId: z.number().int().positive().optional(),
   status: z.enum(['live', 'development', 'maintenance', 'experimental', 'discontinued', 'beta']).optional(),
@@ -16,12 +24,19 @@ const UpdateProductSchema = z.object({
   techStack: z.array(z.string().trim().min(1)).optional(),
   downloadUrl: z.string().trim().nullable().optional(),
   externalUrl: z.string().trim().nullable().optional(),
+  coverMediaId: z.number().int().positive().nullable().optional(),
   lang: z.enum(['id', 'en']).optional(),
   title: z.string().trim().min(2).max(120).optional(),
   tagline: z.string().trim().min(2).max(240).optional(),
   overviewMd: z.string().trim().min(2).optional(),
   seoTitle: z.string().trim().max(160).optional(),
   seoDescription: z.string().trim().max(320).optional(),
+  translations: z
+    .object({
+      id: TranslationPatchSchema.optional(),
+      en: TranslationPatchSchema.optional(),
+    })
+    .optional(),
   revisionNote: z.string().trim().max(160).optional(),
 });
 
@@ -72,37 +87,65 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
       ...(d.techStack !== undefined ? { techStackJson: JSON.stringify(d.techStack) } : {}),
       ...(d.downloadUrl !== undefined ? { downloadUrl: d.downloadUrl } : {}),
       ...(d.externalUrl !== undefined ? { externalUrl: d.externalUrl } : {}),
+      ...(d.coverMediaId !== undefined ? { coverMediaId: d.coverMediaId } : {}),
       updatedAt: now,
     })
     .where(eq(products.id, productId));
 
+  const translationPatches: Array<{
+    lang: 'id' | 'en';
+    title?: string;
+    tagline?: string;
+    overviewMd?: string;
+    seoTitle?: string;
+    seoDescription?: string;
+  }> = [];
+
   if (d.lang && (d.title || d.tagline || d.overviewMd || d.seoTitle || d.seoDescription)) {
+    translationPatches.push({
+      lang: d.lang,
+      title: d.title,
+      tagline: d.tagline,
+      overviewMd: d.overviewMd,
+      seoTitle: d.seoTitle,
+      seoDescription: d.seoDescription,
+    });
+  }
+  if (d.translations?.id) {
+    translationPatches.push({ lang: 'id', ...d.translations.id });
+  }
+  if (d.translations?.en) {
+    translationPatches.push({ lang: 'en', ...d.translations.en });
+  }
+
+  for (const tp of translationPatches) {
+    if (!tp.title && !tp.tagline && !tp.overviewMd && !tp.seoTitle && !tp.seoDescription) continue;
     const existingTrans = await db
       .select()
       .from(productTranslations)
-      .where(and(eq(productTranslations.productId, productId), eq(productTranslations.lang, d.lang)))
+      .where(and(eq(productTranslations.productId, productId), eq(productTranslations.lang, tp.lang)))
       .get();
 
     if (existingTrans) {
       await db
         .update(productTranslations)
         .set({
-          ...(d.title !== undefined ? { title: d.title } : {}),
-          ...(d.tagline !== undefined ? { tagline: d.tagline } : {}),
-          ...(d.overviewMd !== undefined ? { overviewMd: d.overviewMd } : {}),
-          ...(d.seoTitle !== undefined ? { seoTitle: d.seoTitle } : {}),
-          ...(d.seoDescription !== undefined ? { seoDescription: d.seoDescription } : {}),
+          ...(tp.title !== undefined ? { title: tp.title } : {}),
+          ...(tp.tagline !== undefined ? { tagline: tp.tagline } : {}),
+          ...(tp.overviewMd !== undefined ? { overviewMd: tp.overviewMd } : {}),
+          ...(tp.seoTitle !== undefined ? { seoTitle: tp.seoTitle } : {}),
+          ...(tp.seoDescription !== undefined ? { seoDescription: tp.seoDescription } : {}),
         })
         .where(eq(productTranslations.id, existingTrans.id));
     } else {
       await db.insert(productTranslations).values({
         productId,
-        lang: d.lang,
-        title: d.title || existing.slug,
-        tagline: d.tagline || '',
-        overviewMd: d.overviewMd || '',
-        seoTitle: d.seoTitle || '',
-        seoDescription: d.seoDescription || '',
+        lang: tp.lang,
+        title: tp.title || existing.slug,
+        tagline: tp.tagline || '',
+        overviewMd: tp.overviewMd || '',
+        seoTitle: tp.seoTitle || '',
+        seoDescription: tp.seoDescription || '',
       });
     }
   }

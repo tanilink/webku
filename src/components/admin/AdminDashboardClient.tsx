@@ -53,17 +53,53 @@ export function AdminDashboardClient({
   const [auditData, setAuditData] = useState<any[]>([]);
   const [mfaSetupInfo, setMfaSetupInfo] = useState<{ secretBase32: string; otpauthUri: string; backupCodes: string[] } | null>(null);
 
-  // New Product form
-  const [newProd, setNewProd] = useState({
-    slug: '',
-    categoryId: 1,
-    status: 'development',
-    workflowState: 'draft',
-    version: '1.0.0',
-    titleId: '',
-    taglineId: '',
-    overviewId: '',
-  });
+const EMPTY_PRODUCT_FORM = {
+  slug: '',
+  categoryId: 1,
+  status: 'development',
+  workflowState: 'draft',
+  isFeatured: false,
+  version: '1.0.0',
+  packageSize: '',
+  techStackCsv: '',
+  downloadUrl: '',
+  externalUrl: '',
+  titleId: '',
+  taglineId: '',
+  overviewId: '',
+  titleEn: '',
+  taglineEn: '',
+  overviewEn: '',
+  seoTitleId: '',
+  seoDescId: '',
+};
+
+const SAMPLE_PRODUCT_FORM = {
+  slug: 'contoh-aplikasi-kasir',
+  categoryId: 1,
+  status: 'development',
+  workflowState: 'draft',
+  isFeatured: false,
+  version: 'v1.0.0',
+  packageSize: '3.2 MB APK',
+  techStackCsv: 'Kotlin, Next.js, Cloudflare D1',
+  downloadUrl: '/apk/Smart%20HPP.apk',
+  externalUrl: '',
+  titleId: 'Contoh: Kasir Pintar UMKM',
+  taglineId: 'Aplikasi kasir cepat dengan cetak struk Bluetooth & rekap stok otomatis.',
+  overviewId:
+    '## Ringkasan Produk\nJelaskan manfaat utama aplikasi Anda secara singkat dan jelas.\n\n## Fitur Unggulan\n- Pencatatan transaksi harian real-time\n- Rekap laporan omzet & stok otomatis\n- Mendukung penggunaan offline & online',
+  titleEn: 'Sample: Smart SME POS',
+  taglineEn: 'Fast POS application with Bluetooth receipt printing and automated stock recap.',
+  overviewEn:
+    '## Product Overview\nClearly describe how this application helps SME owners.\n\n## Key Features\n- Real-time daily checkout\n- Automated revenue & inventory summary',
+  seoTitleId: 'Contoh Kasir Pintar UMKM — Ansor.studio',
+  seoDescId: 'Aplikasi kasir UMKM dengan cetak struk Bluetooth dan rekap laporan otomatis.',
+};
+
+  // Product create / edit form
+  const [editingProductId, setEditingProductId] = useState<number | null>(null);
+  const [newProd, setNewProd] = useState(SAMPLE_PRODUCT_FORM);
 
   // New Article form
   const [newArt, setNewArt] = useState({
@@ -172,10 +208,81 @@ export function AdminDashboardClient({
 
   async function handleCreateProduct(e: React.FormEvent) {
     e.preventDefault();
+    const techStack = newProd.techStackCsv
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    if (editingProductId !== null) {
+      const res = await fetch(`/api/v1/admin/products/${editingProductId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          categoryId: newProd.categoryId,
+          status: newProd.status,
+          workflowState: newProd.workflowState,
+          isFeatured: newProd.isFeatured,
+          version: newProd.version,
+          packageSize: newProd.packageSize,
+          techStack,
+          downloadUrl: newProd.downloadUrl.trim() || null,
+          externalUrl: newProd.externalUrl.trim() || null,
+          translations: {
+            id: {
+              title: newProd.titleId,
+              tagline: newProd.taglineId,
+              overviewMd: newProd.overviewId,
+              seoTitle: newProd.seoTitleId || undefined,
+              seoDescription: newProd.seoDescId || undefined,
+            },
+            ...(newProd.titleEn.trim()
+              ? {
+                  en: {
+                    title: newProd.titleEn,
+                    tagline: newProd.taglineEn || newProd.taglineId,
+                    overviewMd: newProd.overviewEn || newProd.overviewId,
+                  },
+                }
+              : {}),
+          },
+          revisionNote: `Edited ${newProd.slug} via Admin CMS`,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setStatusMsg(json.error?.message || 'Gagal memperbarui produk');
+        return;
+      }
+      setStatusMsg(`Perubahan produk "${newProd.titleId}" tersimpan (Revisi v${json.versionNum}).`);
+      setEditingProductId(null);
+      setNewProd({ ...SAMPLE_PRODUCT_FORM, categoryId: categoriesData[0]?.id ?? 1 });
+      loadTabData('products');
+      return;
+    }
+
     const res = await fetch('/api/v1/admin/products', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(newProd),
+      body: JSON.stringify({
+        slug: newProd.slug,
+        categoryId: newProd.categoryId,
+        status: newProd.status,
+        workflowState: newProd.workflowState,
+        isFeatured: newProd.isFeatured,
+        version: newProd.version,
+        packageSize: newProd.packageSize,
+        techStack,
+        downloadUrl: newProd.downloadUrl.trim() || null,
+        externalUrl: newProd.externalUrl.trim() || null,
+        titleId: newProd.titleId,
+        taglineId: newProd.taglineId,
+        overviewId: newProd.overviewId,
+        titleEn: newProd.titleEn || undefined,
+        taglineEn: newProd.taglineEn || undefined,
+        overviewEn: newProd.overviewEn || undefined,
+        seoTitleId: newProd.seoTitleId || undefined,
+        seoDescId: newProd.seoDescId || undefined,
+      }),
     });
     const json = await res.json();
     if (!res.ok) {
@@ -183,8 +290,57 @@ export function AdminDashboardClient({
       return;
     }
     setStatusMsg('Produk berhasil dibuat.');
-    setNewProd({ ...newProd, slug: '', titleId: '', taglineId: '', overviewId: '' });
+    setNewProd({ ...EMPTY_PRODUCT_FORM, categoryId: categoriesData[0]?.id ?? 1 });
     loadTabData('products');
+  }
+
+  function handleStartEditProduct(p: any) {
+    setEditingProductId(p.id);
+    setNewProd({
+      slug: p.slug || '',
+      categoryId: p.categoryId || 1,
+      status: p.status || 'development',
+      workflowState: p.workflowState || 'draft',
+      isFeatured: Boolean(p.isFeatured),
+      version: p.version || '1.0.0',
+      packageSize: p.packageSize || '',
+      techStackCsv: Array.isArray(p.techStack) ? p.techStack.join(', ') : '',
+      downloadUrl: p.downloadUrl || '',
+      externalUrl: p.externalUrl || '',
+      titleId: p.translations?.id?.title || '',
+      taglineId: p.translations?.id?.tagline || '',
+      overviewId: p.translations?.id?.overviewMd || '',
+      titleEn: p.translations?.en?.title || '',
+      taglineEn: p.translations?.en?.tagline || '',
+      overviewEn: p.translations?.en?.overviewMd || '',
+      seoTitleId: p.translations?.id?.seoTitle || '',
+      seoDescId: p.translations?.id?.seoDescription || '',
+    });
+    setStatusMsg(`Mode Edit aktif untuk "${p.translations?.id?.title || p.slug}".`);
+  }
+
+  function handleCancelEditProduct() {
+    setEditingProductId(null);
+    setNewProd({ ...SAMPLE_PRODUCT_FORM, categoryId: categoriesData[0]?.id ?? 1 });
+    setStatusMsg('Mode tambah produk baru aktif dengan contoh template.');
+  }
+
+  async function handleDeleteProduct(p: any) {
+    if (typeof window !== 'undefined' && !window.confirm(`Hapus produk "${p.translations?.id?.title || p.slug}" secara permanen?`)) {
+      return;
+    }
+    const res = await fetch(`/api/v1/admin/products/${p.id}`, { method: 'DELETE' });
+    if (res.ok) {
+      if (editingProductId === p.id) {
+        setEditingProductId(null);
+        setNewProd({ ...SAMPLE_PRODUCT_FORM, categoryId: categoriesData[0]?.id ?? 1 });
+      }
+      setStatusMsg(`Produk "${p.slug}" dihapus.`);
+      loadTabData('products');
+    } else {
+      const json = await res.json().catch(() => null);
+      setStatusMsg(json?.error?.message || 'Gagal menghapus produk');
+    }
   }
 
   async function handleToggleProductPublish(p: any) {
@@ -407,30 +563,141 @@ export function AdminDashboardClient({
           <div className="surface-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <h2 style={{ fontSize: '1.2rem' }}>Daftar Produk ({productsData.length})</h2>
             {productsData.map((p) => (
-              <div key={p.id} style={{ padding: 12, borderRadius: 10, background: 'var(--bg-surface-2)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-                <div>
+              <div
+                key={p.id}
+                data-product-slug={p.slug}
+                style={{
+                  padding: 12,
+                  borderRadius: 10,
+                  background: editingProductId === p.id ? 'var(--accent-soft)' : 'var(--bg-surface-2)',
+                  border: editingProductId === p.id ? '1px solid var(--accent-strong)' : '1px solid transparent',
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 10,
+                }}
+              >
+                <div style={{ minWidth: 0, flex: '1 1 200px' }}>
                   <strong>{p.translations?.id?.title || p.slug}</strong>
                   <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
                     /{p.slug} &bull; {p.status} &bull; <strong>{p.workflowState}</strong>
+                    {p.version ? ` • ${p.version}` : ''}
                   </div>
                 </div>
-                <button type="button" onClick={() => handleToggleProductPublish(p)} className="btn btn-secondary btn-sm">
-                  {p.workflowState === 'published' ? 'Set Draft' : 'Publish'}
-                </button>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  <button type="button" onClick={() => handleStartEditProduct(p)} className="btn btn-gold btn-sm">
+                    Edit
+                  </button>
+                  <button type="button" onClick={() => handleToggleProductPublish(p)} className="btn btn-secondary btn-sm">
+                    {p.workflowState === 'published' ? 'Set Draft' : 'Publish'}
+                  </button>
+                  {p.workflowState === 'published' && (
+                    <Link href={`/id/products/${p.slug}`} target="_blank" className="btn btn-secondary btn-sm">
+                      Lihat
+                    </Link>
+                  )}
+                  <button type="button" onClick={() => handleDeleteProduct(p)} className="btn btn-danger btn-sm">
+                    Hapus
+                  </button>
+                </div>
               </div>
             ))}
           </div>
 
           <form onSubmit={handleCreateProduct} className="surface-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <h2 style={{ fontSize: '1.2rem' }}>Tambah Produk Baru</h2>
-            <input className="form-control" placeholder="slug-produk" required value={newProd.slug} onChange={(e) => setNewProd({ ...newProd, slug: e.target.value })} />
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+              <h2 style={{ fontSize: '1.2rem' }}>
+                {editingProductId !== null ? `Edit Produk: ${newProd.titleId || newProd.slug}` : 'Tambah Produk Baru'}
+              </h2>
+              <div style={{ display: 'flex', gap: 6 }}>
+                {editingProductId !== null ? (
+                  <button type="button" onClick={handleCancelEditProduct} className="btn btn-secondary btn-sm">
+                    Batal Edit
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setNewProd({ ...SAMPLE_PRODUCT_FORM, categoryId: categoriesData[0]?.id ?? 1 })}
+                      className="btn btn-secondary btn-sm"
+                    >
+                      Isi Contoh
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNewProd({ ...EMPTY_PRODUCT_FORM, categoryId: categoriesData[0]?.id ?? 1 })}
+                      className="btn btn-secondary btn-sm"
+                    >
+                      Kosongkan
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {editingProductId === null && (
+              <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', background: 'var(--bg-surface-2)', padding: '8px 10px', borderRadius: 8 }}>
+                <strong>Panduan Cepat:</strong> Kolom sudah diisi contoh format. Ubah <code>slug</code> (huruf kecil &amp; tanda <code>-</code>), judul, deskripsi Markdown, lalu klik <strong>Simpan Produk</strong>.
+              </p>
+            )}
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <input
+                className="form-control"
+                placeholder="slug-produk"
+                required
+                disabled={editingProductId !== null}
+                value={newProd.slug}
+                onChange={(e) => setNewProd({ ...newProd, slug: e.target.value })}
+              />
+              <select className="form-control" value={newProd.categoryId} onChange={(e) => setNewProd({ ...newProd, categoryId: Number(e.target.value) })}>
+                {categoriesData.map((c) => <option key={c.id} value={c.id}>{c.nameId}</option>)}
+              </select>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
+              <select className="form-control" aria-label="Status Produk" value={newProd.status} onChange={(e) => setNewProd({ ...newProd, status: e.target.value })}>
+                <option value="live">live</option>
+                <option value="development">development</option>
+                <option value="beta">beta</option>
+                <option value="maintenance">maintenance</option>
+                <option value="experimental">experimental</option>
+                <option value="discontinued">discontinued</option>
+              </select>
+              <input className="form-control" placeholder="Versi (v1.0.0)" value={newProd.version} onChange={(e) => setNewProd({ ...newProd, version: e.target.value })} />
+              <input className="form-control" placeholder="Ukuran (2.4 MB APK)" value={newProd.packageSize} onChange={(e) => setNewProd({ ...newProd, packageSize: e.target.value })} />
+            </div>
+
             <input className="form-control" placeholder="Judul (ID)" required value={newProd.titleId} onChange={(e) => setNewProd({ ...newProd, titleId: e.target.value })} />
             <input className="form-control" placeholder="Tagline singkat" required value={newProd.taglineId} onChange={(e) => setNewProd({ ...newProd, taglineId: e.target.value })} />
-            <select className="form-control" value={newProd.categoryId} onChange={(e) => setNewProd({ ...newProd, categoryId: Number(e.target.value) })}>
-              {categoriesData.map((c) => <option key={c.id} value={c.id}>{c.nameId}</option>)}
-            </select>
-            <textarea className="form-control" placeholder="Ringkasan Markdown..." required value={newProd.overviewId} onChange={(e) => setNewProd({ ...newProd, overviewId: e.target.value })} />
-            <button type="submit" className="btn btn-gold btn-sm">Simpan Produk</button>
+            <textarea className="form-control" rows={5} placeholder="Ringkasan Markdown..." required value={newProd.overviewId} onChange={(e) => setNewProd({ ...newProd, overviewId: e.target.value })} />
+
+            <input className="form-control" placeholder="Tech stack (pisahkan koma: Kotlin, Next.js)" value={newProd.techStackCsv} onChange={(e) => setNewProd({ ...newProd, techStackCsv: e.target.value })} />
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <input className="form-control" placeholder="URL Download APK/PDF (opsional)" value={newProd.downloadUrl} onChange={(e) => setNewProd({ ...newProd, downloadUrl: e.target.value })} />
+              <input className="form-control" placeholder="URL Situs / Demo (opsional)" value={newProd.externalUrl} onChange={(e) => setNewProd({ ...newProd, externalUrl: e.target.value })} />
+            </div>
+
+            <details style={{ background: 'var(--bg-surface-2)', padding: 10, borderRadius: 8 }}>
+              <summary style={{ cursor: 'pointer', fontWeight: 600, fontSize: '0.85rem' }}>Terjemahan English &amp; SEO (Opsional)</summary>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
+                <input className="form-control" placeholder="Title (EN)" value={newProd.titleEn} onChange={(e) => setNewProd({ ...newProd, titleEn: e.target.value })} />
+                <input className="form-control" placeholder="Tagline (EN)" value={newProd.taglineEn} onChange={(e) => setNewProd({ ...newProd, taglineEn: e.target.value })} />
+                <textarea className="form-control" rows={3} placeholder="Overview Markdown (EN)..." value={newProd.overviewEn} onChange={(e) => setNewProd({ ...newProd, overviewEn: e.target.value })} />
+                <input className="form-control" placeholder="SEO Title (ID)" value={newProd.seoTitleId} onChange={(e) => setNewProd({ ...newProd, seoTitleId: e.target.value })} />
+                <input className="form-control" placeholder="SEO Description (ID)" value={newProd.seoDescId} onChange={(e) => setNewProd({ ...newProd, seoDescId: e.target.value })} />
+              </div>
+            </details>
+
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.86rem', cursor: 'pointer' }}>
+              <input type="checkbox" checked={newProd.isFeatured} onChange={(e) => setNewProd({ ...newProd, isFeatured: e.target.checked })} />
+              Tampilkan sebagai Produk Unggulan (Featured) di Beranda
+            </label>
+
+            <button type="submit" className="btn btn-gold btn-sm">
+              {editingProductId !== null ? 'Simpan Perubahan' : 'Simpan Produk'}
+            </button>
           </form>
         </div>
       )}
