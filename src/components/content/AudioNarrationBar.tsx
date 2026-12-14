@@ -42,8 +42,6 @@ export function AudioNarrationBar({ targetSelector = '#articleBody' }: { targetS
     };
   }, [supported]);
 
-  if (!supported) return null;
-
   function collectChunks(): string[] {
     const container = document.querySelector(targetSelector);
     if (!container) return [];
@@ -141,7 +139,13 @@ export function AudioNarrationBar({ targetSelector = '#articleBody' }: { targetS
 
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
         {!playing ? (
-          <button type="button" onClick={handlePlay} className="btn btn-gold btn-sm">
+          <button
+            type="button"
+            onClick={handlePlay}
+            disabled={!supported}
+            className="btn btn-gold btn-sm"
+            style={{ opacity: supported ? 1 : 0.65 }}
+          >
             <Play size={14} /> {paused ? 'Lanjutkan' : 'Dengarkan'}
           </button>
         ) : (
