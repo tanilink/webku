@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 
+const EXPECTED_ORIGIN = new URL(process.env.E2E_BASE_URL || 'http://127.0.0.1:3100').origin;
 const ROUTES_TO_MEASURE = ['/id', '/id/products', '/en/products/smart-hpp', '/id/journal/layar-retak', '/id/services', '/id/contact'];
 
 test.describe('Core Web Vitals & Accessibility Telemetry', () => {
@@ -14,7 +15,7 @@ test.describe('Core Web Vitals & Accessibility Telemetry', () => {
 
       page.on('pageerror', (err) => pageErrors.push(err.message));
       page.on('response', (res) => {
-        if (res.url().startsWith('http://127.0.0.1:3100') && res.status() >= 400) {
+        if (res.url().startsWith(EXPECTED_ORIGIN) && res.status() >= 400) {
           failedRequests.push(`${res.status()} ${res.url()}`);
         }
       });
