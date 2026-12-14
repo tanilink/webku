@@ -99,9 +99,12 @@ test.describe('Ansor Studio 2.0 — Admin CMS & Authorization E2E', () => {
     await row.getByRole('button', { name: 'Publish' }).click();
     await expect(page.getByRole('status')).toContainText(/published/i);
 
-    // Edit the published product via UI Edit mode
+    // Edit the published product via UI Edit mode (including problem, docs & changelog)
     await row.getByRole('button', { name: 'Edit' }).click();
     await page.locator('input[placeholder="Judul (ID)"]').fill('E2E Test Product Edited');
+    await page.locator('textarea[placeholder="Masalah yang Diselesaikan..."]').fill('Masalah E2E terupdate via editor lengkap.');
+    await page.locator('textarea[placeholder^="Panduan Akses"]').fill('Akses portal demo resmi di https://ansor.studio.');
+    await page.locator('textarea[placeholder^="Changelog Markdown"]').fill('### v2.0.0\n- Pembaruan lengkap dari Admin CMS.');
     await page.getByRole('button', { name: /Simpan Perubahan/i }).click();
     await expect(page.getByRole('status')).toContainText(/tersimpan/i);
 
@@ -119,5 +122,7 @@ test.describe('Ansor Studio 2.0 — Admin CMS & Authorization E2E', () => {
     // Verify edited product renders publicly on standalone URL
     await page.goto(`/id/products/${slug}`);
     await expect(page.locator('h1')).toContainText('E2E Test Product Edited');
+    await expect(page.locator('body')).toContainText('Masalah E2E terupdate via editor lengkap.');
+    await expect(page.locator('body')).toContainText('Pembaruan lengkap dari Admin CMS.');
   });
 });

@@ -44,6 +44,7 @@ export function AdminDashboardClient({
   const [tab, setTab] = useState<TabKey>('products');
   const [productsData, setProductsData] = useState<any[]>([]);
   const [categoriesData, setCategoriesData] = useState<any[]>([]);
+  const [mediaOptions, setMediaOptions] = useState<{ id: number; publicUrl: string; altId: string }[]>([]);
   const [servicesData, setServicesData] = useState<any[]>([]);
   const [journalData, setJournalData] = useState<any[]>([]);
   const [mediaData, setMediaData] = useState<any[]>([]);
@@ -52,6 +53,45 @@ export function AdminDashboardClient({
   const [inquiriesData, setInquiriesData] = useState<any[]>([]);
   const [auditData, setAuditData] = useState<any[]>([]);
   const [mfaSetupInfo, setMfaSetupInfo] = useState<{ secretBase32: string; otpauthUri: string; backupCodes: string[] } | null>(null);
+
+function parseLines(raw: string): string[] {
+  return raw
+    .split('\n')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function formatJsonArrayLines(rawJson: string | null | undefined): string {
+  if (!rawJson) return '';
+  try {
+    const arr = JSON.parse(rawJson);
+    return Array.isArray(arr) ? arr.join('\n') : '';
+  } catch {
+    return '';
+  }
+}
+
+function parseFaqLines(raw: string): { q: string; a: string }[] {
+  return raw
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const idx = line.indexOf('|');
+      if (idx === -1) return { q: line, a: '-' };
+      return { q: line.slice(0, idx).trim(), a: line.slice(idx + 1).trim() || '-' };
+    });
+}
+
+function formatFaqLines(rawJson: string | null | undefined): string {
+  if (!rawJson) return '';
+  try {
+    const arr = JSON.parse(rawJson);
+    return Array.isArray(arr) ? arr.map((f: { q?: string; a?: string }) => `${f.q || ''} | ${f.a || ''}`).join('\n') : '';
+  } catch {
+    return '';
+  }
+}
 
 const EMPTY_PRODUCT_FORM = {
   slug: '',
@@ -64,14 +104,39 @@ const EMPTY_PRODUCT_FORM = {
   techStackCsv: '',
   downloadUrl: '',
   externalUrl: '',
+  repoUrl: '',
+  coverUrl: '',
+  iconUrl: '',
+  pricingLabelId: '',
+  pricingLabelEn: '',
   titleId: '',
   taglineId: '',
   overviewId: '',
+  problemId: '',
+  featuresTextId: '',
+  benefitsTextId: '',
+  workflowId: '',
+  architectureId: '',
+  caseStudyId: '',
+  docsId: '',
+  changelogId: '',
+  faqTextId: '',
   titleEn: '',
   taglineEn: '',
   overviewEn: '',
+  problemEn: '',
+  featuresTextEn: '',
+  benefitsTextEn: '',
+  workflowEn: '',
+  architectureEn: '',
+  caseStudyEn: '',
+  docsEn: '',
+  changelogEn: '',
+  faqTextEn: '',
   seoTitleId: '',
   seoDescId: '',
+  seoTitleEn: '',
+  seoDescEn: '',
 };
 
 const SAMPLE_PRODUCT_FORM = {
@@ -84,17 +149,41 @@ const SAMPLE_PRODUCT_FORM = {
   packageSize: '3.2 MB APK',
   techStackCsv: 'Kotlin, Next.js, Cloudflare D1',
   downloadUrl: '/apk/Smart%20HPP.apk',
-  externalUrl: '',
+  externalUrl: 'https://ansor.studio/id/products',
+  repoUrl: '',
+  coverUrl: '/images/covers/kasir-pintar.webp',
+  iconUrl: '/images/icons/hpp.png',
+  pricingLabelId: 'Gratis / Paket Pro',
+  pricingLabelEn: 'Free / Pro Plan',
   titleId: 'Contoh: Kasir Pintar UMKM',
   taglineId: 'Aplikasi kasir cepat dengan cetak struk Bluetooth & rekap stok otomatis.',
   overviewId:
-    '## Ringkasan Produk\nJelaskan manfaat utama aplikasi Anda secara singkat dan jelas.\n\n## Fitur Unggulan\n- Pencatatan transaksi harian real-time\n- Rekap laporan omzet & stok otomatis\n- Mendukung penggunaan offline & online',
+    '## Ringkasan Produk\nJelaskan manfaat utama aplikasi Anda secara singkat dan jelas.\n\n## Fitur Unggulan\n- Pencatatan transaksi harian real-time\n- Rekap laporan omzet & stok otomatis',
+  problemId: 'Pelaku UMKM kesulitan mencatat transaksi harian dan menghitung stok bahan secara rapi tanpa komputer mahal.',
+  featuresTextId: 'Cetak struk thermal Bluetooth\nRekap omzet & laba harian otomatis\nMode offline tanpa koneksi internet',
+  benefitsTextId: 'Mempercepat pelayanan kasir hingga 2x lipat\nMengurangi selisih stok dan kas harian',
+  workflowId: '1. Input menu -> 2. Kasir tap pesanan -> 3. Cetak struk / simpan PDF -> 4. Cek rekap omzet.',
+  architectureId: 'Android Native (Kotlin) dengan penyimpanan SQLite lokal dan sinkronisasi opsional via REST API.',
+  caseStudyId: '### Contoh Simulasi Omzet Harian\n| Item | Terjual | Total |\n| :--- | :--- | :--- |\n| Kopi Susu | 40 gelas | Rp 600.000 |',
+  docsId: 'Unduh APK atau akses portal resmi melalui tombol di atas, lalu masuk menggunakan akun demo.',
+  changelogId: '### v1.0.0\n- Rilis perdana fitur kasir cepat dan cetak struk Bluetooth.',
+  faqTextId: 'Apakah bisa dipakai offline? | Ya, seluruh data transaksi tersimpan lokal di perangkat.\nApakah gratis? | Versi dasar gratis untuk UMKM.',
   titleEn: 'Sample: Smart SME POS',
   taglineEn: 'Fast POS application with Bluetooth receipt printing and automated stock recap.',
-  overviewEn:
-    '## Product Overview\nClearly describe how this application helps SME owners.\n\n## Key Features\n- Real-time daily checkout\n- Automated revenue & inventory summary',
+  overviewEn: '## Product Overview\nClearly describe how this application helps SME owners.',
+  problemEn: 'SMEs struggle to track daily transactions and ingredient inventory reliably.',
+  featuresTextEn: 'Bluetooth thermal printing\nAutomated daily profit recap\nFull offline support',
+  benefitsTextEn: 'Faster checkout flow\nAccurate daily cash closing',
+  workflowEn: '1. Add items -> 2. Tap order -> 3. Print receipt -> 4. Review daily summary.',
+  architectureEn: 'Native Kotlin client backed by local SQLite and optional REST sync.',
+  caseStudyEn: 'Supports fast retail & culinary checkout workflows.',
+  docsEn: 'Download the APK or visit the web portal using the CTA buttons above.',
+  changelogEn: '### v1.0.0\n- Initial release with fast checkout and receipt printing.',
+  faqTextEn: 'Does it work offline? | Yes, all data works offline on device.',
   seoTitleId: 'Contoh Kasir Pintar UMKM — Ansor.studio',
   seoDescId: 'Aplikasi kasir UMKM dengan cetak struk Bluetooth dan rekap laporan otomatis.',
+  seoTitleEn: 'Sample Smart SME POS — Ansor.studio',
+  seoDescEn: 'Fast POS app for SMEs with Bluetooth printing and automated daily reports.',
 };
 
   // Product create / edit form
@@ -122,6 +211,7 @@ const SAMPLE_PRODUCT_FORM = {
           const json = await res.json();
           setProductsData(json.items || []);
           setCategoriesData(json.categories || []);
+          setMediaOptions(json.media || []);
           if (json.categories?.[0]) setNewProd((p) => ({ ...p, categoryId: json.categories[0].id }));
         }
       } else if (activeTab === 'categories') {
@@ -212,26 +302,47 @@ const SAMPLE_PRODUCT_FORM = {
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean);
+    const featuresId = parseLines(newProd.featuresTextId);
+    const benefitsId = parseLines(newProd.benefitsTextId);
+    const faqId = parseFaqLines(newProd.faqTextId);
+    const featuresEn = parseLines(newProd.featuresTextEn);
+    const benefitsEn = parseLines(newProd.benefitsTextEn);
+    const faqEn = parseFaqLines(newProd.faqTextEn);
 
     if (editingProductId !== null) {
       const res = await fetch(`/api/v1/admin/products/${editingProductId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          slug: newProd.slug.trim(),
           categoryId: newProd.categoryId,
           status: newProd.status,
           workflowState: newProd.workflowState,
           isFeatured: newProd.isFeatured,
           version: newProd.version,
           packageSize: newProd.packageSize,
+          pricingLabelId: newProd.pricingLabelId.trim() || null,
+          pricingLabelEn: newProd.pricingLabelEn.trim() || null,
           techStack,
           downloadUrl: newProd.downloadUrl.trim() || null,
           externalUrl: newProd.externalUrl.trim() || null,
+          repoUrl: newProd.repoUrl.trim() || null,
+          coverUrl: newProd.coverUrl.trim() || null,
+          iconUrl: newProd.iconUrl.trim() || null,
           translations: {
             id: {
               title: newProd.titleId,
               tagline: newProd.taglineId,
               overviewMd: newProd.overviewId,
+              problemMd: newProd.problemId,
+              features: featuresId,
+              benefits: benefitsId,
+              workflowMd: newProd.workflowId,
+              architectureMd: newProd.architectureId,
+              caseStudyMd: newProd.caseStudyId,
+              docsMd: newProd.docsId,
+              changelogMd: newProd.changelogId,
+              faq: faqId,
               seoTitle: newProd.seoTitleId || undefined,
               seoDescription: newProd.seoDescId || undefined,
             },
@@ -241,6 +352,17 @@ const SAMPLE_PRODUCT_FORM = {
                     title: newProd.titleEn,
                     tagline: newProd.taglineEn || newProd.taglineId,
                     overviewMd: newProd.overviewEn || newProd.overviewId,
+                    problemMd: newProd.problemEn,
+                    features: featuresEn.length ? featuresEn : undefined,
+                    benefits: benefitsEn.length ? benefitsEn : undefined,
+                    workflowMd: newProd.workflowEn,
+                    architectureMd: newProd.architectureEn,
+                    caseStudyMd: newProd.caseStudyEn,
+                    docsMd: newProd.docsEn,
+                    changelogMd: newProd.changelogEn,
+                    faq: faqEn.length ? faqEn : undefined,
+                    seoTitle: newProd.seoTitleEn || undefined,
+                    seoDescription: newProd.seoDescEn || undefined,
                   },
                 }
               : {}),
@@ -264,24 +386,49 @@ const SAMPLE_PRODUCT_FORM = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        slug: newProd.slug,
+        slug: newProd.slug.trim(),
         categoryId: newProd.categoryId,
         status: newProd.status,
         workflowState: newProd.workflowState,
         isFeatured: newProd.isFeatured,
         version: newProd.version,
         packageSize: newProd.packageSize,
+        pricingLabelId: newProd.pricingLabelId || undefined,
+        pricingLabelEn: newProd.pricingLabelEn || undefined,
         techStack,
         downloadUrl: newProd.downloadUrl.trim() || null,
         externalUrl: newProd.externalUrl.trim() || null,
+        repoUrl: newProd.repoUrl.trim() || null,
+        coverUrl: newProd.coverUrl.trim() || null,
+        iconUrl: newProd.iconUrl.trim() || null,
         titleId: newProd.titleId,
         taglineId: newProd.taglineId,
         overviewId: newProd.overviewId,
+        problemId: newProd.problemId || undefined,
+        featuresId: featuresId.length ? featuresId : undefined,
+        benefitsId: benefitsId.length ? benefitsId : undefined,
+        workflowId: newProd.workflowId || undefined,
+        architectureId: newProd.architectureId || undefined,
+        caseStudyId: newProd.caseStudyId || undefined,
+        docsId: newProd.docsId || undefined,
+        changelogId: newProd.changelogId || undefined,
+        faqId: faqId.length ? faqId : undefined,
         titleEn: newProd.titleEn || undefined,
         taglineEn: newProd.taglineEn || undefined,
         overviewEn: newProd.overviewEn || undefined,
+        problemEn: newProd.problemEn || undefined,
+        featuresEn: featuresEn.length ? featuresEn : undefined,
+        benefitsEn: benefitsEn.length ? benefitsEn : undefined,
+        workflowEn: newProd.workflowEn || undefined,
+        architectureEn: newProd.architectureEn || undefined,
+        caseStudyEn: newProd.caseStudyEn || undefined,
+        docsEn: newProd.docsEn || undefined,
+        changelogEn: newProd.changelogEn || undefined,
+        faqEn: faqEn.length ? faqEn : undefined,
         seoTitleId: newProd.seoTitleId || undefined,
         seoDescId: newProd.seoDescId || undefined,
+        seoTitleEn: newProd.seoTitleEn || undefined,
+        seoDescEn: newProd.seoDescEn || undefined,
       }),
     });
     const json = await res.json();
@@ -296,6 +443,8 @@ const SAMPLE_PRODUCT_FORM = {
 
   function handleStartEditProduct(p: any) {
     setEditingProductId(p.id);
+    const idT = p.translations?.id || {};
+    const enT = p.translations?.en || {};
     setNewProd({
       slug: p.slug || '',
       categoryId: p.categoryId || 1,
@@ -307,16 +456,41 @@ const SAMPLE_PRODUCT_FORM = {
       techStackCsv: Array.isArray(p.techStack) ? p.techStack.join(', ') : '',
       downloadUrl: p.downloadUrl || '',
       externalUrl: p.externalUrl || '',
-      titleId: p.translations?.id?.title || '',
-      taglineId: p.translations?.id?.tagline || '',
-      overviewId: p.translations?.id?.overviewMd || '',
-      titleEn: p.translations?.en?.title || '',
-      taglineEn: p.translations?.en?.tagline || '',
-      overviewEn: p.translations?.en?.overviewMd || '',
-      seoTitleId: p.translations?.id?.seoTitle || '',
-      seoDescId: p.translations?.id?.seoDescription || '',
+      repoUrl: p.repoUrl || '',
+      coverUrl: p.coverUrl || '',
+      iconUrl: p.iconUrl || '',
+      pricingLabelId: p.pricing?.labelId || '',
+      pricingLabelEn: p.pricing?.labelEn || '',
+      titleId: idT.title || '',
+      taglineId: idT.tagline || '',
+      overviewId: idT.overviewMd || '',
+      problemId: idT.problemMd || '',
+      featuresTextId: formatJsonArrayLines(idT.featuresJson),
+      benefitsTextId: formatJsonArrayLines(idT.benefitsJson),
+      workflowId: idT.workflowMd || '',
+      architectureId: idT.architectureMd || '',
+      caseStudyId: idT.caseStudyMd || '',
+      docsId: idT.docsMd || '',
+      changelogId: idT.changelogMd || '',
+      faqTextId: formatFaqLines(idT.faqJson),
+      titleEn: enT.title || '',
+      taglineEn: enT.tagline || '',
+      overviewEn: enT.overviewMd || '',
+      problemEn: enT.problemMd || '',
+      featuresTextEn: formatJsonArrayLines(enT.featuresJson),
+      benefitsTextEn: formatJsonArrayLines(enT.benefitsJson),
+      workflowEn: enT.workflowMd || '',
+      architectureEn: enT.architectureMd || '',
+      caseStudyEn: enT.caseStudyMd || '',
+      docsEn: enT.docsMd || '',
+      changelogEn: enT.changelogMd || '',
+      faqTextEn: formatFaqLines(enT.faqJson),
+      seoTitleId: idT.seoTitle || '',
+      seoDescId: idT.seoDescription || '',
+      seoTitleEn: enT.seoTitle || '',
+      seoDescEn: enT.seoDescription || '',
     });
-    setStatusMsg(`Mode Edit aktif untuk "${p.translations?.id?.title || p.slug}".`);
+    setStatusMsg(`Mode Edit aktif untuk "${idT.title || p.slug}".`);
   }
 
   function handleCancelEditProduct() {
@@ -643,17 +817,22 @@ const SAMPLE_PRODUCT_FORM = {
             )}
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-              <input
-                className="form-control"
-                placeholder="slug-produk"
-                required
-                disabled={editingProductId !== null}
-                value={newProd.slug}
-                onChange={(e) => setNewProd({ ...newProd, slug: e.target.value })}
-              />
-              <select className="form-control" value={newProd.categoryId} onChange={(e) => setNewProd({ ...newProd, categoryId: Number(e.target.value) })}>
-                {categoriesData.map((c) => <option key={c.id} value={c.id}>{c.nameId}</option>)}
-              </select>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.76rem', fontWeight: 700 }}>
+                Slug URL {editingProductId !== null ? '(ubah = auto 301)' : ''}
+                <input
+                  className="form-control"
+                  placeholder="slug-produk"
+                  required
+                  value={newProd.slug}
+                  onChange={(e) => setNewProd({ ...newProd, slug: e.target.value })}
+                />
+              </label>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.76rem', fontWeight: 700 }}>
+                Kategori
+                <select className="form-control" value={newProd.categoryId} onChange={(e) => setNewProd({ ...newProd, categoryId: Number(e.target.value) })}>
+                  {categoriesData.map((c) => <option key={c.id} value={c.id}>{c.nameId}</option>)}
+                </select>
+              </label>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
@@ -671,22 +850,85 @@ const SAMPLE_PRODUCT_FORM = {
 
             <input className="form-control" placeholder="Judul (ID)" required value={newProd.titleId} onChange={(e) => setNewProd({ ...newProd, titleId: e.target.value })} />
             <input className="form-control" placeholder="Tagline singkat" required value={newProd.taglineId} onChange={(e) => setNewProd({ ...newProd, taglineId: e.target.value })} />
-            <textarea className="form-control" rows={5} placeholder="Ringkasan Markdown..." required value={newProd.overviewId} onChange={(e) => setNewProd({ ...newProd, overviewId: e.target.value })} />
+            <textarea className="form-control" rows={4} placeholder="Ringkasan Markdown..." required value={newProd.overviewId} onChange={(e) => setNewProd({ ...newProd, overviewId: e.target.value })} />
 
             <input className="form-control" placeholder="Tech stack (pisahkan koma: Kotlin, Next.js)" value={newProd.techStackCsv} onChange={(e) => setNewProd({ ...newProd, techStackCsv: e.target.value })} />
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
               <input className="form-control" placeholder="URL Download APK/PDF (opsional)" value={newProd.downloadUrl} onChange={(e) => setNewProd({ ...newProd, downloadUrl: e.target.value })} />
               <input className="form-control" placeholder="URL Situs / Demo (opsional)" value={newProd.externalUrl} onChange={(e) => setNewProd({ ...newProd, externalUrl: e.target.value })} />
             </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <input className="form-control" placeholder="URL Repository GitHub (opsional)" value={newProd.repoUrl} onChange={(e) => setNewProd({ ...newProd, repoUrl: e.target.value })} />
+              <input className="form-control" placeholder="Label Harga (misal: Gratis / Rp 299rb)" value={newProd.pricingLabelId} onChange={(e) => setNewProd({ ...newProd, pricingLabelId: e.target.value })} />
+            </div>
+
+            <details style={{ background: 'var(--bg-surface-2)', padding: 10, borderRadius: 8 }} open={editingProductId !== null}>
+              <summary style={{ cursor: 'pointer', fontWeight: 700, fontSize: '0.85rem' }}>Cover Visual &amp; Ikon Produk</summary>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                  <select
+                    className="form-control"
+                    aria-label="Pilih Cover dari Media"
+                    value={mediaOptions.some((m) => m.publicUrl === newProd.coverUrl) ? newProd.coverUrl : ''}
+                    onChange={(e) => setNewProd({ ...newProd, coverUrl: e.target.value })}
+                  >
+                    <option value="">-- Pilih Cover Bawaan/Media --</option>
+                    {mediaOptions.map((m) => <option key={m.id} value={m.publicUrl}>{m.publicUrl}</option>)}
+                  </select>
+                  <input className="form-control" placeholder="Path Cover (/images/covers/...)" value={newProd.coverUrl} onChange={(e) => setNewProd({ ...newProd, coverUrl: e.target.value })} />
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                  <select
+                    className="form-control"
+                    aria-label="Pilih Ikon dari Media"
+                    value={mediaOptions.some((m) => m.publicUrl === newProd.iconUrl) ? newProd.iconUrl : ''}
+                    onChange={(e) => setNewProd({ ...newProd, iconUrl: e.target.value })}
+                  >
+                    <option value="">-- Pilih Ikon Bawaan/Media --</option>
+                    {mediaOptions.map((m) => <option key={m.id} value={m.publicUrl}>{m.publicUrl}</option>)}
+                  </select>
+                  <input className="form-control" placeholder="Path Ikon (/images/icons/...)" value={newProd.iconUrl} onChange={(e) => setNewProd({ ...newProd, iconUrl: e.target.value })} />
+                </div>
+              </div>
+            </details>
+
+            <details style={{ background: 'var(--bg-surface-2)', padding: 10, borderRadius: 8 }} open={editingProductId !== null}>
+              <summary style={{ cursor: 'pointer', fontWeight: 700, fontSize: '0.85rem' }}>
+                Konten Detail Halaman (Masalah, Fitur, Alur, Arsitektur, Panduan, Changelog, FAQ)
+              </summary>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
+                <textarea className="form-control" rows={2} placeholder="Masalah yang Diselesaikan..." value={newProd.problemId} onChange={(e) => setNewProd({ ...newProd, problemId: e.target.value })} />
+                <textarea className="form-control" rows={3} placeholder="Fitur Utama (1 fitur per baris)..." value={newProd.featuresTextId} onChange={(e) => setNewProd({ ...newProd, featuresTextId: e.target.value })} />
+                <textarea className="form-control" rows={2} placeholder="Manfaat Utama (1 manfaat per baris)..." value={newProd.benefitsTextId} onChange={(e) => setNewProd({ ...newProd, benefitsTextId: e.target.value })} />
+                <textarea className="form-control" rows={2} placeholder="Alur Kerja / Workflow..." value={newProd.workflowId} onChange={(e) => setNewProd({ ...newProd, workflowId: e.target.value })} />
+                <textarea className="form-control" rows={2} placeholder="Arsitektur Teknis..." value={newProd.architectureId} onChange={(e) => setNewProd({ ...newProd, architectureId: e.target.value })} />
+                <textarea className="form-control" rows={3} placeholder="Simulasi / Studi Kasus (Markdown)..." value={newProd.caseStudyId} onChange={(e) => setNewProd({ ...newProd, caseStudyId: e.target.value })} />
+                <textarea className="form-control" rows={2} placeholder="Panduan Akses & Penggunaan (docsMd)..." value={newProd.docsId} onChange={(e) => setNewProd({ ...newProd, docsId: e.target.value })} />
+                <textarea className="form-control" rows={3} placeholder="Changelog Markdown (misal: ### v2.3.7\n- Perbaikan...)..." value={newProd.changelogId} onChange={(e) => setNewProd({ ...newProd, changelogId: e.target.value })} />
+                <textarea className="form-control" rows={3} placeholder="FAQ (1 per baris: Pertanyaan | Jawaban)..." value={newProd.faqTextId} onChange={(e) => setNewProd({ ...newProd, faqTextId: e.target.value })} />
+              </div>
+            </details>
 
             <details style={{ background: 'var(--bg-surface-2)', padding: 10, borderRadius: 8 }}>
-              <summary style={{ cursor: 'pointer', fontWeight: 600, fontSize: '0.85rem' }}>Terjemahan English &amp; SEO (Opsional)</summary>
+              <summary style={{ cursor: 'pointer', fontWeight: 700, fontSize: '0.85rem' }}>Terjemahan English &amp; SEO (Opsional)</summary>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
                 <input className="form-control" placeholder="Title (EN)" value={newProd.titleEn} onChange={(e) => setNewProd({ ...newProd, titleEn: e.target.value })} />
                 <input className="form-control" placeholder="Tagline (EN)" value={newProd.taglineEn} onChange={(e) => setNewProd({ ...newProd, taglineEn: e.target.value })} />
                 <textarea className="form-control" rows={3} placeholder="Overview Markdown (EN)..." value={newProd.overviewEn} onChange={(e) => setNewProd({ ...newProd, overviewEn: e.target.value })} />
+                <textarea className="form-control" rows={2} placeholder="Problem Solved (EN)..." value={newProd.problemEn} onChange={(e) => setNewProd({ ...newProd, problemEn: e.target.value })} />
+                <textarea className="form-control" rows={2} placeholder="Key Features (EN, 1 per line)..." value={newProd.featuresTextEn} onChange={(e) => setNewProd({ ...newProd, featuresTextEn: e.target.value })} />
+                <textarea className="form-control" rows={2} placeholder="Benefits (EN, 1 per line)..." value={newProd.benefitsTextEn} onChange={(e) => setNewProd({ ...newProd, benefitsTextEn: e.target.value })} />
+                <textarea className="form-control" rows={2} placeholder="Workflow (EN)..." value={newProd.workflowEn} onChange={(e) => setNewProd({ ...newProd, workflowEn: e.target.value })} />
+                <textarea className="form-control" rows={2} placeholder="Architecture (EN)..." value={newProd.architectureEn} onChange={(e) => setNewProd({ ...newProd, architectureEn: e.target.value })} />
+                <textarea className="form-control" rows={2} placeholder="Case Study / Simulation (EN)..." value={newProd.caseStudyEn} onChange={(e) => setNewProd({ ...newProd, caseStudyEn: e.target.value })} />
+                <textarea className="form-control" rows={2} placeholder="Docs & Access Guide (EN)..." value={newProd.docsEn} onChange={(e) => setNewProd({ ...newProd, docsEn: e.target.value })} />
+                <textarea className="form-control" rows={2} placeholder="Changelog (EN)..." value={newProd.changelogEn} onChange={(e) => setNewProd({ ...newProd, changelogEn: e.target.value })} />
+                <textarea className="form-control" rows={2} placeholder="FAQ (EN, 1 per line: Question | Answer)..." value={newProd.faqTextEn} onChange={(e) => setNewProd({ ...newProd, faqTextEn: e.target.value })} />
+                <input className="form-control" placeholder="Price Label (EN)" value={newProd.pricingLabelEn} onChange={(e) => setNewProd({ ...newProd, pricingLabelEn: e.target.value })} />
                 <input className="form-control" placeholder="SEO Title (ID)" value={newProd.seoTitleId} onChange={(e) => setNewProd({ ...newProd, seoTitleId: e.target.value })} />
                 <input className="form-control" placeholder="SEO Description (ID)" value={newProd.seoDescId} onChange={(e) => setNewProd({ ...newProd, seoDescId: e.target.value })} />
+                <input className="form-control" placeholder="SEO Title (EN)" value={newProd.seoTitleEn} onChange={(e) => setNewProd({ ...newProd, seoTitleEn: e.target.value })} />
+                <input className="form-control" placeholder="SEO Description (EN)" value={newProd.seoDescEn} onChange={(e) => setNewProd({ ...newProd, seoDescEn: e.target.value })} />
               </div>
             </details>
 
