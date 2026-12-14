@@ -1,0 +1,49 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ansor-studio-web",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2025-05-05",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "ansor-studio-db",
+      "database_id": "local-dev-db",
+      "migrations_dir": "drizzle"
+    }
+  ],
+  // Enable R2 in Cloudflare Dashboard first (currently fails with code 10042), then uncomment:
+  // "r2_buckets": [{ "binding": "MEDIA_BUCKET", "bucket_name": "ansor-studio-media" }],
+  "env": {
+    "staging": {
+      "name": "ansor-studio-staging",
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "ansor-studio-db-staging",
+          "database_id": "b1014fea-271b-41e0-a74d-b25a10e93849",
+          "migrations_dir": "drizzle"
+        }
+      ]
+      // Uncomment once R2 is enabled on Cloudflare account:
+      // ,"r2_buckets": [{ "binding": "MEDIA_BUCKET", "bucket_name": "ansor-studio-media-staging" }]
+    },
+    "production": {
+      "name": "ansor-studio-prod",
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "ansor-studio-db-prod",
+          "database_id": "1622c430-4298-4977-bf0c-db123d7b8cf1",
+          "migrations_dir": "drizzle"
+        }
+      ]
+      // Uncomment once R2 is enabled on Cloudflare account:
+      // ,"r2_buckets": [{ "binding": "MEDIA_BUCKET", "bucket_name": "ansor-studio-media-prod" }]
+    }
+  }
+}

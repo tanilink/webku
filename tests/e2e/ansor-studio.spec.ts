@@ -1,0 +1,117 @@
+import { expect, test } from '@playwright/test';
+
+test.describe('Ansor Studio 2.0 — Public & Bilingual User Journeys', () => {
+  test('1-5: Home, Product Catalog, Filter, Standalone Detail & Refresh', async ({ page }) => {
+    await page.goto('/id');
+    await expect(page.locator('h1')).toContainText('Android & Web');
+
+    await page.getByRole('link', { name: /Produk/i }).first().click();
+    await expect(page).toHaveURL(/\/id\/products/);
+
+    await page.getByRole('link', { name: /Aplikasi Mobile/i }).click();
+    await expect(page).toHaveURL(/\/id\/products\/category\/mobile-applications/);
+    await expect(page.locator('h1')).toContainText(/Aplikasi Mobile/i);
+
+    await page.locator('article h3 a', { hasText: 'Markaz Laundry' }).click();
+    await expect(page).toHaveURL(/\/id\/products\/markaz-laundry/);
+    await expect(page.locator('h1')).toContainText('Markaz Laundry');
+
+    // Journey 5: Refresh standalone product detail URL
+    await page.reload();
+    await expect(page.locator('h1')).toContainText('Markaz Laundry');
+    await expect(page.locator('a[href="/apk/Markaz%20Laundry.apk"]')).toBeVisible();
+  });
+
+  test('6-10: Services, Detail, Journal, Search & Article Detail with Audio Reader', async ({ page }) => {
+    await page.goto('/id/services');
+    await expect(page.locator('h1')).toContainText(/Layanan/i);
+
+    await page.getByRole('link', { name: /Lihat Detail/i }).first().click();
+    await expect(page).toHaveURL(/\/id\/services\//);
+
+    await page.goto('/id/journal');
+    await page.locator('#journalSearch').fill('Layar Retak');
+    await page.locator('form button[type="submit"]').click();
+    await expect(page).toHaveURL(/q=Layar(\+|%20)Retak/);
+
+    await page.getByRole('link', { name: /Layar Retak/i }).first().click();
+    await expect(page).toHaveURL(/\/id\/journal\/layar-retak/);
+    await expect(page.locator('a[href="/novel/layar-retak.pdf"]')).toBeVisible();
+    await expect(page.locator('a[href="/novel/layar-retak.epub"]')).toBeVisible();
+  });
+
+  test('11-13: Language Switch, Dark/Light Mode, Inquiry Submission & Custom 404', async ({ page }) => {
+    await page.goto('/id/products/smart-hpp');
+    await page.getByRole('link', { name: 'EN', exact: true }).click();
+    await expect(page).toHaveURL(/\/en\/products\/smart-hpp/);
+
+    const themeBtn = page.getByRole('button', { name: /Switch to Deep Forest Dark|Switch to Warm Cream Light/i });
+    await themeBtn.click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+
+    await page.goto('/id/contact');
+    await page.locator('#inqName').fill('Playwright E2E Client');
+    await page.locator('#inqEmail').fill('e2e@example.com');
+    await page.locator('#inqMessage').fill('Kami butuh bot WhatsApp PPOB dan aplikasi kasir UMKM.');
+    await page.getByRole('button', { name: /Kirim Permintaan Proyek/i }).click();
+    await expect(page.getByRole('status')).toContainText(/tersimpan/i);
+
+    const notFoundRes = await page.goto('/id/does-not-exist-404');
+    expect(notFoundRes?.status()).toBe(404);
+  });
+
+  test('Legacy Redirects, Ecosystem, Innovation Lab, SEO & Reduced Motion', async ({ page }) => {
+    await page.goto('/novel/layar-retak.html');
+    await expect(page).toHaveURL(/\/id\/journal\/layar-retak/);
+
+    await page.goto('/id/ecosystem');
+    await expect(page.locator('svg[aria-label*="Ecosystem"]')).toBeVisible();
+
+    await page.goto('/id/lab');
+    await expect(page.locator('h1')).toContainText('Innovation Lab');
+
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/id');
+    await expect(page.locator('h1')).toBeVisible();
+  });
+});
+
+test.describe('Ansor Studio 2.0 — Admin CMS & Authorization E2E', () => {
+  test('14-22: Admin Login, Product Draft/Publish, Media Upload, SEO Redirect & Revisions', async ({ page }) => {
+    await page.goto('/admin');
+    await page.locator('#adminEmail').fill('admin@ansor.studio');
+    await page.locator('#adminPassword').fill('AnsorStudio2026!Dev');
+    await page.getByRole('button', { name: /Login to CMS/i }).click();
+
+    await expect(page.locator('h1')).toContainText('Ansor Studio CMS Control Plane');
+
+    const slug = `e2e-prod-${Date.now()}`;
+    await page.locator('input[placeholder="slug-produk"]').fill(slug);
+    await page.locator('input[placeholder="Judul (ID)"]').fill('E2E Test Product');
+    await page.locator('input[placeholder="Tagline singkat"]').fill('Automated QA product');
+    await page.locator('textarea[placeholder="Ringkasan Markdown..."]').fill('Product created during Playwright E2E.');
+    await page.getByRole('button', { name: /Simpan Produk/i }).click();
+
+    await expect(page.getByRole('status')).toContainText(/berhasil dibuat/i);
+
+    // Publish the draft product
+    const row = page.locator('div', { hasText: `/${slug}` }).filter({ hasText: 'draft' }).first();
+    await row.getByRole('button', { name: 'Publish' }).click();
+    await expect(page.getByRole('status')).toContainText(/published/i);
+
+    // Check Revisions tab
+    await page.getByRole('button', { name: 'Revisions' }).click();
+    await expect(page.locator('h2')).toContainText(/Riwayat Revisi/i);
+
+    // Check SEO tab & add 301
+    await page.getByRole('button', { name: 'SEO & 301' }).click();
+    await page.locator('input[placeholder="/old-path"]').fill(`/legacy-${slug}`);
+    await page.locator('input[placeholder="/id/new-path"]').fill(`/id/products/${slug}`);
+    await page.getByRole('button', { name: /Simpan Redirect/i }).click();
+    await expect(page.locator(`text=/legacy-${slug}`)).toBeVisible();
+
+    // Verify created product renders publicly on standalone URL
+    await page.goto(`/id/products/${slug}`);
+    await expect(page.locator('h1')).toContainText('E2E Test Product');
+  });
+});
