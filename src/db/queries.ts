@@ -117,25 +117,33 @@ export async function getPublishedProducts(
   filters?: { categorySlug?: string; status?: string; featuredOnly?: boolean },
 ): Promise<PublicProductSummary[]> {
   const db = await getDb();
-  const rows = await db
-    .select()
-    .from(products)
-    .where(eq(products.workflowState, 'published'))
-    .orderBy(desc(products.isFeatured), desc(products.popularityScore))
-    .all();
+  const [rows, cats, transRows, allMedia] = await Promise.all([
+    db
+      .select()
+      .from(products)
+      .where(eq(products.workflowState, 'published'))
+      .orderBy(desc(products.isFeatured), desc(products.popularityScore))
+      .all(),
+    db.select().from(productCategories).all(),
+    db
+      .select({
+        productId: productTranslations.productId,
+        lang: productTranslations.lang,
+        title: productTranslations.title,
+        tagline: productTranslations.tagline,
+      })
+      .from(productTranslations)
+      .all(),
+    db.select({ id: mediaAssets.id, publicUrl: mediaAssets.publicUrl }).from(mediaAssets).all(),
+  ]);
 
-  const cats = await db.select().from(productCategories).all();
   const catById = new Map(cats.map((c) => [c.id, c]));
-
-  const transRows = await db.select().from(productTranslations).all();
   const transByProd = new Map<number, typeof transRows>();
   for (const t of transRows) {
     const arr = transByProd.get(t.productId) ?? [];
     arr.push(t);
     transByProd.set(t.productId, arr);
   }
-
-  const allMedia = await db.select().from(mediaAssets).all();
   const mediaById = new Map(allMedia.map((m) => [m.id, m]));
 
   const result: PublicProductSummary[] = [];
@@ -189,37 +197,29 @@ export async function getPublishedProductBySlug(
     .get();
   if (!p) return null;
 
-  const cat = await db.select().from(productCategories).where(eq(productCategories.id, p.categoryId)).get();
+  const [cat, transRows, cover, icon, gallery] = await Promise.all([
+    db.select().from(productCategories).where(eq(productCategories.id, p.categoryId)).get(),
+    db.select().from(productTranslations).where(eq(productTranslations.productId, p.id)).all(),
+    p.coverMediaId ? db.select({ publicUrl: mediaAssets.publicUrl }).from(mediaAssets).where(eq(mediaAssets.id, p.coverMediaId)).get() : Promise.resolve(null),
+    p.iconMediaId ? db.select({ publicUrl: mediaAssets.publicUrl }).from(mediaAssets).where(eq(mediaAssets.id, p.iconMediaId)).get() : Promise.resolve(null),
+    db
+      .select({
+        url: mediaAssets.publicUrl,
+        altId: mediaAssets.altId,
+        altEn: mediaAssets.altEn,
+        sortOrder: productMedia.sortOrder,
+      })
+      .from(productMedia)
+      .innerJoin(mediaAssets, eq(productMedia.mediaId, mediaAssets.id))
+      .where(eq(productMedia.productId, p.id))
+      .orderBy(productMedia.sortOrder)
+      .all(),
+  ]);
   if (!cat) return null;
 
-  const transRows = await db
-    .select()
-    .from(productTranslations)
-    .where(eq(productTranslations.productId, p.id))
-    .all();
   const exact = transRows.find((t) => t.lang === lang);
   const t = exact ?? transRows.find((r) => r.lang === 'id') ?? transRows[0];
   if (!t) return null;
-
-  const cover = p.coverMediaId
-    ? await db.select().from(mediaAssets).where(eq(mediaAssets.id, p.coverMediaId)).get()
-    : null;
-  const icon = p.iconMediaId
-    ? await db.select().from(mediaAssets).where(eq(mediaAssets.id, p.iconMediaId)).get()
-    : null;
-
-  const gallery = await db
-    .select({
-      url: mediaAssets.publicUrl,
-      altId: mediaAssets.altId,
-      altEn: mediaAssets.altEn,
-      sortOrder: productMedia.sortOrder,
-    })
-    .from(productMedia)
-    .innerJoin(mediaAssets, eq(productMedia.mediaId, mediaAssets.id))
-    .where(eq(productMedia.productId, p.id))
-    .orderBy(productMedia.sortOrder)
-    .all();
 
   return {
     id: p.id,
@@ -259,14 +259,15 @@ export async function getPublishedProductBySlug(
 
 export async function getPublishedServices(lang: Lang): Promise<PublicServiceItem[]> {
   const db = await getDb();
-  const rows = await db
-    .select()
-    .from(services)
-    .where(eq(services.workflowState, 'published'))
-    .orderBy(services.sortOrder)
-    .all();
-
-  const transRows = await db.select().from(serviceTranslations).all();
+  const [rows, transRows] = await Promise.all([
+    db
+      .select()
+      .from(services)
+      .where(eq(services.workflowState, 'published'))
+      .orderBy(services.sortOrder)
+      .all(),
+    db.select().from(serviceTranslations).all(),
+  ]);
   const out: PublicServiceItem[] = [];
 
   for (const s of rows) {
@@ -304,23 +305,36 @@ export async function getPublishedArticles(
   filters?: { category?: string; tag?: string },
 ): Promise<PublicJournalItem[]> {
   const db = await getDb();
-  const rows = await db
-    .select()
-    .from(journalArticles)
-    .where(eq(journalArticles.workflowState, 'published'))
-    .orderBy(desc(journalArticles.publishedAt))
-    .all();
+  const [rows, trans, allAuthors, allMedia, allTagLinks] = await Promise.all([
+    db
+      .select()
+      .from(journalArticles)
+      .where(eq(journalArticles.workflowState, 'published'))
+      .orderBy(desc(journalArticles.publishedAt))
+      .all(),
+    db
+      .select({
+        articleId: journalTranslations.articleId,
+        lang: journalTranslations.lang,
+        title: journalTranslations.title,
+        excerpt: journalTranslations.excerpt,
+        readingMinutes: journalTranslations.readingMinutes,
+        seoTitle: journalTranslations.seoTitle,
+        seoDescription: journalTranslations.seoDescription,
+      })
+      .from(journalTranslations)
+      .all(),
+    db.select().from(authors).all(),
+    db.select({ id: mediaAssets.id, publicUrl: mediaAssets.publicUrl }).from(mediaAssets).all(),
+    db
+      .select({ entityId: contentTags.entityId, entityType: contentTags.entityType, slug: tags.slug })
+      .from(contentTags)
+      .innerJoin(tags, eq(contentTags.tagId, tags.id))
+      .all(),
+  ]);
 
-  const trans = await db.select().from(journalTranslations).all();
-  const allAuthors = await db.select().from(authors).all();
   const authorMap = new Map(allAuthors.map((a) => [a.id, a]));
-  const allMedia = await db.select().from(mediaAssets).all();
   const mediaMap = new Map(allMedia.map((m) => [m.id, m]));
-  const allTagLinks = await db
-    .select({ entityId: contentTags.entityId, entityType: contentTags.entityType, slug: tags.slug })
-    .from(contentTags)
-    .innerJoin(tags, eq(contentTags.tagId, tags.id))
-    .all();
 
   const result: PublicJournalItem[] = [];
 
@@ -353,7 +367,7 @@ export async function getPublishedArticles(
       },
       title: t.title,
       excerpt: t.excerpt,
-      bodyMd: t.bodyMd,
+      bodyMd: '',
       readingMinutes: t.readingMinutes,
       tags: itemTags,
       seoTitle: t.seoTitle || `${t.title} — Ansor.studio`,
@@ -365,8 +379,55 @@ export async function getPublishedArticles(
 }
 
 export async function getPublishedArticleBySlug(slug: string, lang: Lang): Promise<PublicJournalItem | null> {
-  const all = await getPublishedArticles(lang);
-  return all.find((a) => a.slug === slug) ?? null;
+  const db = await getDb();
+  const a = await db
+    .select()
+    .from(journalArticles)
+    .where(and(eq(journalArticles.slug, slug), eq(journalArticles.workflowState, 'published')))
+    .get();
+  if (!a) return null;
+
+  const [trans, author, cover, tagLinks] = await Promise.all([
+    db.select().from(journalTranslations).where(eq(journalTranslations.articleId, a.id)).all(),
+    db.select().from(authors).where(eq(authors.id, a.authorId)).get(),
+    a.coverMediaId
+      ? db.select({ publicUrl: mediaAssets.publicUrl }).from(mediaAssets).where(eq(mediaAssets.id, a.coverMediaId)).get()
+      : Promise.resolve(null),
+    db
+      .select({ entityType: contentTags.entityType, entityId: contentTags.entityId, slug: tags.slug })
+      .from(contentTags)
+      .innerJoin(tags, eq(contentTags.tagId, tags.id))
+      .where(eq(contentTags.entityId, a.id))
+      .all(),
+  ]);
+
+  const exact = trans.find((t) => t.lang === lang);
+  const t = exact ?? trans.find((x) => x.lang === 'id') ?? trans[0];
+  if (!t || !author) return null;
+
+  return {
+    id: a.id,
+    slug: a.slug,
+    category: a.category,
+    audioEnabled: a.audioEnabled,
+    pdfUrl: a.pdfUrl,
+    epubUrl: a.epubUrl,
+    coverUrl: cover?.publicUrl ?? null,
+    publishedAt: a.publishedAt,
+    author: {
+      name: author.name,
+      role: lang === 'en' ? author.roleEnText : author.roleIdText,
+      bio: lang === 'en' ? author.bioEn : author.bioId,
+    },
+    title: t.title,
+    excerpt: t.excerpt,
+    bodyMd: t.bodyMd,
+    readingMinutes: t.readingMinutes,
+    tags: tagLinks.filter((tl) => tl.entityType === 'article').map((tl) => tl.slug),
+    seoTitle: t.seoTitle || `${t.title} — Ansor.studio`,
+    seoDescription: t.seoDescription || t.excerpt,
+    usedFallbackLang: !exact && t.lang !== lang,
+  };
 }
 
 export async function searchAllContent(query: string, lang: Lang) {
