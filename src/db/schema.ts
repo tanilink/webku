@@ -78,6 +78,7 @@ export const mediaAssets = sqliteTable('media_assets', {
   altId: text('alt_id').notNull().default(''),
   altEn: text('alt_en').notNull().default(''),
   sha256: text('sha256').notNull(),
+  inlineDataBase64: text('inline_data_base64'),
   uploadedBy: integer('uploaded_by').references(() => adminUsers.id, { onDelete: 'set null' }),
   createdAt: text('created_at').notNull(),
 });

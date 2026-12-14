@@ -1,0 +1,1 @@
+ALTER TABLE `media_assets` ADD `inline_data_base64` text;

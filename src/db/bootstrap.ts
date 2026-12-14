@@ -65,6 +65,7 @@ export const SCHEMA_DDL_STATEMENTS: readonly string[] = [
     alt_id TEXT NOT NULL DEFAULT '',
     alt_en TEXT NOT NULL DEFAULT '',
     sha256 TEXT NOT NULL,
+    inline_data_base64 TEXT,
     uploaded_by INTEGER REFERENCES admin_users(id) ON DELETE SET NULL,
     created_at TEXT NOT NULL
   )`,
@@ -257,5 +258,11 @@ export async function ensureSchema(db: DbInstance): Promise<void> {
   const { sql } = await import('drizzle-orm');
   for (const stmt of SCHEMA_DDL_STATEMENTS) {
     await db.run(sql.raw(stmt));
+  }
+  // Idempotent additive column upgrade for pre-existing local SQLite/D1 databases
+  try {
+    await db.run(sql.raw('ALTER TABLE media_assets ADD COLUMN inline_data_base64 TEXT'));
+  } catch {
+    // Column already exists
   }
 }

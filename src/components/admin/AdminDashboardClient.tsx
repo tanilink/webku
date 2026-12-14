@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { LogOut, ShieldCheck, Upload } from 'lucide-react';
+import { Image as ImageIcon, LogOut, ShieldCheck, Upload } from 'lucide-react';
 
 interface AdminUserInfo {
   id: number;
@@ -22,6 +22,46 @@ type TabKey =
   | 'seo'
   | 'inquiries'
   | 'security';
+
+async function prepareProductImageFile(file: File, kind: 'cover' | 'icon'): Promise<File> {
+  if (typeof window === 'undefined' || !file.type.startsWith('image/')) return file;
+  const maxW = kind === 'cover' ? 1200 : 256;
+  const maxH = kind === 'cover' ? 750 : 256;
+  const quality = kind === 'cover' ? 0.86 : 0.9;
+
+  try {
+    const objectUrl = URL.createObjectURL(file);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = reject;
+        el.src = objectUrl;
+      });
+      if (img.width <= maxW && img.height <= maxH && file.size <= 220 * 1024 && (file.type === 'image/webp' || file.type === 'image/png')) {
+        return file;
+      }
+      const scale = Math.min(1, maxW / img.width, maxH / img.height);
+      const targetW = Math.max(1, Math.round(img.width * scale));
+      const targetH = Math.max(1, Math.round(img.height * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return file;
+      ctx.drawImage(img, 0, 0, targetW, targetH);
+
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', quality));
+      if (!blob || blob.size === 0) return file;
+      const baseName = file.name.replace(/\.[^.]+$/, '') || kind;
+      return new File([blob], `${baseName}.webp`, { type: 'image/webp' });
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  } catch {
+    return file;
+  }
+}
 
 export function AdminDashboardClient({
   initialUser,
@@ -189,6 +229,7 @@ const SAMPLE_PRODUCT_FORM = {
   // Product create / edit form
   const [editingProductId, setEditingProductId] = useState<number | null>(null);
   const [newProd, setNewProd] = useState(SAMPLE_PRODUCT_FORM);
+  const [uploadingImageKind, setUploadingImageKind] = useState<'cover' | 'icon' | null>(null);
 
   // New Article form
   const [newArt, setNewArt] = useState({
@@ -497,6 +538,35 @@ const SAMPLE_PRODUCT_FORM = {
     setEditingProductId(null);
     setNewProd({ ...SAMPLE_PRODUCT_FORM, categoryId: categoriesData[0]?.id ?? 1 });
     setStatusMsg('Mode tambah produk baru aktif dengan contoh template.');
+  }
+
+  async function handleDirectProductImageUpload(kind: 'cover' | 'icon', rawFile: File) {
+    setUploadingImageKind(kind);
+    setStatusMsg(kind === 'cover' ? 'Mengompres & mengunggah Cover Visual...' : 'Mengompres & mengunggah Ikon Produk...');
+    try {
+      const processed = await prepareProductImageFile(rawFile, kind);
+      const formData = new FormData();
+      formData.append('file', processed);
+      formData.append('kind', kind === 'cover' ? 'covers' : 'icons');
+      formData.append('altId', `${newProd.titleId || newProd.slug || 'produk'} (${kind})`);
+      formData.append('altEn', `${newProd.titleEn || newProd.slug || 'product'} (${kind})`);
+
+      const res = await fetch('/api/v1/admin/media', { method: 'POST', body: formData });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.media?.publicUrl) {
+        setStatusMsg(json?.error?.message || `Gagal upload ${kind}.`);
+        return;
+      }
+
+      const uploadedUrl = String(json.media.publicUrl);
+      setNewProd((prev) => (kind === 'cover' ? { ...prev, coverUrl: uploadedUrl } : { ...prev, iconUrl: uploadedUrl }));
+      setMediaOptions((prev) => [{ id: json.media.id, publicUrl: uploadedUrl, altId: json.media.altId || '' }, ...prev]);
+      setStatusMsg(`${kind === 'cover' ? 'Cover Visual' : 'Ikon Produk'} berhasil diunggah (${Math.round((json.media.byteSize || processed.size) / 1024)} KB). Jangan lupa klik Simpan.`);
+    } catch {
+      setStatusMsg(`Terjadi kesalahan saat mengunggah ${kind}.`);
+    } finally {
+      setUploadingImageKind(null);
+    }
   }
 
   async function handleDeleteProduct(p: any) {
@@ -862,32 +932,109 @@ const SAMPLE_PRODUCT_FORM = {
               <input className="form-control" placeholder="Label Harga (misal: Gratis / Rp 299rb)" value={newProd.pricingLabelId} onChange={(e) => setNewProd({ ...newProd, pricingLabelId: e.target.value })} />
             </div>
 
-            <details style={{ background: 'var(--bg-surface-2)', padding: 10, borderRadius: 8 }} open={editingProductId !== null}>
-              <summary style={{ cursor: 'pointer', fontWeight: 700, fontSize: '0.85rem' }}>Cover Visual &amp; Ikon Produk</summary>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                  <select
-                    className="form-control"
-                    aria-label="Pilih Cover dari Media"
-                    value={mediaOptions.some((m) => m.publicUrl === newProd.coverUrl) ? newProd.coverUrl : ''}
-                    onChange={(e) => setNewProd({ ...newProd, coverUrl: e.target.value })}
-                  >
-                    <option value="">-- Pilih Cover Bawaan/Media --</option>
-                    {mediaOptions.map((m) => <option key={m.id} value={m.publicUrl}>{m.publicUrl}</option>)}
-                  </select>
-                  <input className="form-control" placeholder="Path Cover (/images/covers/...)" value={newProd.coverUrl} onChange={(e) => setNewProd({ ...newProd, coverUrl: e.target.value })} />
+            <details style={{ background: 'var(--bg-surface-2)', padding: 12, borderRadius: 10 }} open={editingProductId !== null}>
+              <summary style={{ cursor: 'pointer', fontWeight: 700, fontSize: '0.85rem' }}>
+                Cover Visual &amp; Ikon Produk (Upload Langsung / Pilih Media)
+              </summary>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 12 }}>
+                <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                  Rekomendasi Cover: 16:10 (1200×750 px) • Ikon: 1:1 (256×256 px). Format JPG/PNG/WebP otomatis dikompres &amp; disimpan ke D1/R2.
+                </p>
+
+                {/* Cover Visual Schema */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 10, background: 'var(--bg-surface)', borderRadius: 8, border: '1px solid var(--border-subtle)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: '0.8rem', fontWeight: 700 }}>Cover Visual (16:10)</span>
+                    <label className="btn btn-secondary btn-sm" style={{ cursor: uploadingImageKind === 'cover' ? 'wait' : 'pointer' }}>
+                      <Upload size={14} /> {uploadingImageKind === 'cover' ? 'Mengunggah...' : 'Upload Cover'}
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        hidden
+                        disabled={uploadingImageKind !== null}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          e.currentTarget.value = '';
+                          if (f) void handleDirectProductImageUpload('cover', f);
+                        }}
+                      />
+                    </label>
+                  </div>
+                  <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                    {newProd.coverUrl ? (
+                      <img
+                        src={newProd.coverUrl}
+                        alt="Preview Cover"
+                        width={96}
+                        height={60}
+                        style={{ width: 96, height: 60, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border-subtle)', flexShrink: 0, background: '#0d1814' }}
+                      />
+                    ) : (
+                      <div style={{ width: 96, height: 60, borderRadius: 8, border: '1px dashed var(--border-strong)', display: 'grid', placeItems: 'center', flexShrink: 0, color: 'var(--text-muted)' }}>
+                        <ImageIcon size={20} />
+                      </div>
+                    )}
+                    <div style={{ flex: 1, display: 'grid', gridTemplateColumns: '1fr', gap: 6 }}>
+                      <select
+                        className="form-control"
+                        aria-label="Pilih Cover dari Media"
+                        value={mediaOptions.some((m) => m.publicUrl === newProd.coverUrl) ? newProd.coverUrl : ''}
+                        onChange={(e) => setNewProd({ ...newProd, coverUrl: e.target.value })}
+                      >
+                        <option value="">-- Pilih Cover dari Media --</option>
+                        {mediaOptions.map((m) => <option key={m.id} value={m.publicUrl}>{m.publicUrl}</option>)}
+                      </select>
+                      <input className="form-control" placeholder="Path Cover (/images/covers/... atau /api/v1/media/...)" value={newProd.coverUrl} onChange={(e) => setNewProd({ ...newProd, coverUrl: e.target.value })} />
+                    </div>
+                  </div>
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                  <select
-                    className="form-control"
-                    aria-label="Pilih Ikon dari Media"
-                    value={mediaOptions.some((m) => m.publicUrl === newProd.iconUrl) ? newProd.iconUrl : ''}
-                    onChange={(e) => setNewProd({ ...newProd, iconUrl: e.target.value })}
-                  >
-                    <option value="">-- Pilih Ikon Bawaan/Media --</option>
-                    {mediaOptions.map((m) => <option key={m.id} value={m.publicUrl}>{m.publicUrl}</option>)}
-                  </select>
-                  <input className="form-control" placeholder="Path Ikon (/images/icons/...)" value={newProd.iconUrl} onChange={(e) => setNewProd({ ...newProd, iconUrl: e.target.value })} />
+
+                {/* Ikon Produk Schema */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 10, background: 'var(--bg-surface)', borderRadius: 8, border: '1px solid var(--border-subtle)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: '0.8rem', fontWeight: 700 }}>Ikon Produk (1:1 Persegi)</span>
+                    <label className="btn btn-secondary btn-sm" style={{ cursor: uploadingImageKind === 'icon' ? 'wait' : 'pointer' }}>
+                      <Upload size={14} /> {uploadingImageKind === 'icon' ? 'Mengunggah...' : 'Upload Ikon'}
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        hidden
+                        disabled={uploadingImageKind !== null}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          e.currentTarget.value = '';
+                          if (f) void handleDirectProductImageUpload('icon', f);
+                        }}
+                      />
+                    </label>
+                  </div>
+                  <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                    {newProd.iconUrl ? (
+                      <img
+                        src={newProd.iconUrl}
+                        alt="Preview Ikon"
+                        width={56}
+                        height={56}
+                        style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 12, border: '1px solid var(--border-subtle)', flexShrink: 0, background: '#0d1814' }}
+                      />
+                    ) : (
+                      <div style={{ width: 56, height: 56, borderRadius: 12, border: '1px dashed var(--border-strong)', display: 'grid', placeItems: 'center', flexShrink: 0, color: 'var(--text-muted)' }}>
+                        <ImageIcon size={18} />
+                      </div>
+                    )}
+                    <div style={{ flex: 1, display: 'grid', gridTemplateColumns: '1fr', gap: 6 }}>
+                      <select
+                        className="form-control"
+                        aria-label="Pilih Ikon dari Media"
+                        value={mediaOptions.some((m) => m.publicUrl === newProd.iconUrl) ? newProd.iconUrl : ''}
+                        onChange={(e) => setNewProd({ ...newProd, iconUrl: e.target.value })}
+                      >
+                        <option value="">-- Pilih Ikon dari Media --</option>
+                        {mediaOptions.map((m) => <option key={m.id} value={m.publicUrl}>{m.publicUrl}</option>)}
+                      </select>
+                      <input className="form-control" placeholder="Path Ikon (/images/icons/... atau /api/v1/media/...)" value={newProd.iconUrl} onChange={(e) => setNewProd({ ...newProd, iconUrl: e.target.value })} />
+                    </div>
+                  </div>
                 </div>
               </div>
             </details>

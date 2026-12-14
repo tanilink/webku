@@ -21,6 +21,8 @@ import { POST as postMfaSetup } from '@/app/api/v1/auth/mfa/setup/route';
 import { POST as postMfaVerify } from '@/app/api/v1/auth/mfa/verify/route';
 import { GET as getAdminProducts, POST as postAdminProduct } from '@/app/api/v1/admin/products/route';
 import { PATCH as patchAdminProduct } from '@/app/api/v1/admin/products/[id]/route';
+import { POST as postAdminMedia } from '@/app/api/v1/admin/media/route';
+import { GET as getMediaAsset } from '@/app/api/v1/media/[...key]/route';
 import { GET as getRevisions, POST as postRollback } from '@/app/api/v1/admin/revisions/route';
 
 let tempDbPath = '';
@@ -264,5 +266,41 @@ describe('Admin Auth, MFA, RBAC, CMS CRUD & Revision Rollback', () => {
       }),
     );
     expect(viewerWriteAttempt.status).toBe(403);
+
+    // 6. Verify direct image upload (Cover/Icon) with D1 inline fallback serving
+    const png1x1 = Uint8Array.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+      0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
+      0x89, 0x00, 0x00, 0x00, 0x0a, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0x00, 0x01, 0x00, 0x00,
+      0x05, 0x00, 0x01, 0x0d, 0x0a, 0x2d, 0xb4, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae,
+      0x42, 0x60, 0x82,
+    ]);
+    const formData = new FormData();
+    formData.append('file', new File([png1x1], 'sample-icon.png', { type: 'image/png' }));
+    formData.append('kind', 'icons');
+    formData.append('altId', 'Sample Product Icon');
+
+    const uploadRes = await postAdminMedia(
+      new Request('http://localhost/api/v1/admin/media', {
+        method: 'POST',
+        headers: { cookie },
+        body: formData,
+      }),
+    );
+    expect(uploadRes.status).toBe(201);
+    const uploadJson = await uploadRes.json();
+    expect(uploadJson.media.publicUrl).toMatch(/^\/api\/v1\/media\/icons\/\d+-sample-icon\.png$/);
+
+    // Remove local-r2 file to guarantee D1 inlineDataBase64 fallback serves the image
+    const localR2File = path.join(process.cwd(), '.wrangler', 'local-r2', uploadJson.media.r2Key);
+    if (fs.existsSync(localR2File)) fs.unlinkSync(localR2File);
+
+    const serveRes = await getMediaAsset(new Request(`http://localhost${uploadJson.media.publicUrl}`), {
+      params: Promise.resolve({ key: String(uploadJson.media.r2Key).split('/') }),
+    });
+    expect(serveRes.status).toBe(200);
+    expect(serveRes.headers.get('content-type')).toBe('image/png');
+    const servedBytes = new Uint8Array(await serveRes.arrayBuffer());
+    expect(servedBytes).toEqual(png1x1);
   });
 });
