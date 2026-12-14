@@ -45,10 +45,14 @@ export async function getDb(): Promise<DbInstance> {
 
   if (cachedLocalDb) return cachedLocalDb;
 
-  const [{ default: Database }, { drizzle: drizzleSqlite }] = await Promise.all([
-    import('better-sqlite3'),
-    import('drizzle-orm/better-sqlite3'),
-  ]);
+  const { createRequire } = await import('node:module');
+  const path = await import('node:path');
+  const nodeRequire = createRequire(path.join(process.cwd(), 'package.json'));
+  const sqliteModName = ['better', 'sqlite3'].join('-');
+  const drizzleSqliteModName = ['drizzle-orm', sqliteModName].join('/');
+
+  const Database = nodeRequire(sqliteModName) as typeof import('better-sqlite3');
+  const { drizzle: drizzleSqlite } = nodeRequire(drizzleSqliteModName) as typeof import('drizzle-orm/better-sqlite3');
 
   const dbPath = process.env.DATABASE_PATH || 'ansor-dev.db';
   const sqlite = new Database(dbPath);

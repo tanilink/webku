@@ -1,10 +1,6 @@
 import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ['better-sqlite3'],
-  outputFileTracingExcludes: {
-    '*': ['./node_modules/better-sqlite3/**', './ansor-dev.db*', './.wrangler/**'],
-  },
   images: {
     unoptimized: true,
   },
