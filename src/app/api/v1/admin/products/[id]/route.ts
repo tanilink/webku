@@ -5,9 +5,14 @@ import { getDb } from '@/db/client';
 import { products, productTranslations, redirects } from '@/db/schema';
 import { recordAuditLog, requireAdminApi } from '@/lib/security/auth';
 import { createProductSnapshot, saveRevisionSnapshot } from '@/lib/cms/revisions';
-import { resolveOrCreateMediaId } from '@/lib/cms/media';
+import { isSafeMediaUrl, resolveOrCreateMediaId, syncProductScreenshots } from '@/lib/cms/media';
 
 const FaqItemSchema = z.object({ q: z.string().trim().min(1), a: z.string().trim().min(1) });
+const ScreenshotSchema = z.object({
+  url: z.string().trim().min(1),
+  altId: z.string().trim().max(200).optional(),
+  altEn: z.string().trim().max(200).optional(),
+});
 
 const TranslationPatchSchema = z.object({
   title: z.string().trim().min(2).max(120).optional(),
@@ -45,6 +50,7 @@ const UpdateProductSchema = z.object({
   iconMediaId: z.number().int().positive().nullable().optional(),
   coverUrl: z.string().trim().nullable().optional(),
   iconUrl: z.string().trim().nullable().optional(),
+  screenshots: z.array(ScreenshotSchema).max(20).optional(),
   lang: z.enum(['id', 'en']).optional(),
   title: z.string().trim().min(2).max(120).optional(),
   tagline: z.string().trim().min(2).max(240).optional(),
@@ -113,6 +119,13 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
           set: { targetPath: `/${lang}/products/${d.slug}`, statusCode: 301, isActive: true },
         });
     }
+  }
+
+  if (d.screenshots?.some((s) => s.url.trim() && !isSafeMediaUrl(s.url))) {
+    return NextResponse.json(
+      { error: { code: 'INVALID_MEDIA', message: 'URL screenshot harus diawali / atau https://' } },
+      { status: 400 },
+    );
   }
 
   let nextCoverId: number | null | undefined;
@@ -240,6 +253,13 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
       });
     }
   }
+
+  await syncProductScreenshots(db, {
+    productId,
+    screenshots: d.screenshots,
+    productTitle: d.translations?.id?.title || d.title || existing.slug,
+    userId: auth.admin.userId,
+  });
 
   const snapshot = await createProductSnapshot(db, productId);
   const versionNum = await saveRevisionSnapshot(db, {

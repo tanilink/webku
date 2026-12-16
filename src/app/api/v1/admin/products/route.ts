@@ -1,13 +1,18 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { desc, eq } from 'drizzle-orm';
+import { asc, desc, eq } from 'drizzle-orm';
 import { getDb } from '@/db/client';
-import { mediaAssets, productCategories, products, productTranslations } from '@/db/schema';
+import { mediaAssets, productCategories, productMedia, products, productTranslations } from '@/db/schema';
 import { recordAuditLog, requireAdminApi } from '@/lib/security/auth';
 import { createProductSnapshot, saveRevisionSnapshot } from '@/lib/cms/revisions';
-import { resolveOrCreateMediaId } from '@/lib/cms/media';
+import { isSafeMediaUrl, resolveOrCreateMediaId, syncProductScreenshots } from '@/lib/cms/media';
 
 const FaqItemSchema = z.object({ q: z.string().trim().min(1), a: z.string().trim().min(1) });
+const ScreenshotSchema = z.object({
+  url: z.string().trim().min(1),
+  altId: z.string().trim().max(200).optional(),
+  altEn: z.string().trim().max(200).optional(),
+});
 
 const CreateProductSchema = z.object({
   slug: z.string().trim().min(2).max(80).regex(/^[a-z0-9-]+$/),
@@ -25,6 +30,7 @@ const CreateProductSchema = z.object({
   iconMediaId: z.number().int().positive().nullable().optional(),
   coverUrl: z.string().trim().nullable().optional(),
   iconUrl: z.string().trim().nullable().optional(),
+  screenshots: z.array(ScreenshotSchema).max(20).optional(),
   pricingLabelId: z.string().trim().max(120).optional(),
   pricingLabelEn: z.string().trim().max(120).optional(),
   titleId: z.string().trim().min(2).max(120),
@@ -64,11 +70,12 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: { code: 'AUTH_ERROR', message: auth.error } }, { status: auth.status });
   }
 
-  const [rows, cats, trans, allMedia] = await Promise.all([
+  const [rows, cats, trans, allMedia, prodMediaRows] = await Promise.all([
     db.select().from(products).orderBy(desc(products.updatedAt)).all(),
     db.select().from(productCategories).all(),
     db.select().from(productTranslations).all(),
-    db.select({ id: mediaAssets.id, publicUrl: mediaAssets.publicUrl, altId: mediaAssets.altId }).from(mediaAssets).all(),
+    db.select({ id: mediaAssets.id, publicUrl: mediaAssets.publicUrl, altId: mediaAssets.altId, altEn: mediaAssets.altEn }).from(mediaAssets).all(),
+    db.select().from(productMedia).where(eq(productMedia.kind, 'screenshot')).orderBy(asc(productMedia.sortOrder)).all(),
   ]);
   const catMap = new Map(cats.map((c) => [c.id, c]));
   const mediaMap = new Map(allMedia.map((m) => [m.id, m]));
@@ -77,12 +84,22 @@ export async function GET(req: Request) {
     const pTrans = trans.filter((t) => t.productId === p.id);
     const idT = pTrans.find((t) => t.lang === 'id');
     const enT = pTrans.find((t) => t.lang === 'en');
+    const screenshots = prodMediaRows
+      .filter((pm) => pm.productId === p.id)
+      .map((pm) => {
+        const m = mediaMap.get(pm.mediaId);
+        return m
+          ? { mediaId: m.id, url: m.publicUrl, altId: m.altId, altEn: m.altEn, sortOrder: pm.sortOrder }
+          : null;
+      })
+      .filter(Boolean);
     return {
       ...p,
       techStack: JSON.parse(p.techStackJson || '[]'),
       pricing: p.pricingJson ? JSON.parse(p.pricingJson) : null,
       coverUrl: p.coverMediaId ? (mediaMap.get(p.coverMediaId)?.publicUrl ?? null) : null,
       iconUrl: p.iconMediaId ? (mediaMap.get(p.iconMediaId)?.publicUrl ?? null) : null,
+      screenshots,
       categoryName: catMap.get(p.categoryId)?.nameId ?? '',
       translations: { id: idT ?? null, en: enT ?? null },
     };
@@ -111,6 +128,13 @@ export async function POST(req: Request) {
   const existing = await db.select({ id: products.id }).from(products).where(eq(products.slug, d.slug)).get();
   if (existing) {
     return NextResponse.json({ error: { code: 'CONFLICT', message: 'Slug already exists' } }, { status: 409 });
+  }
+
+  if (d.screenshots?.some((s) => s.url.trim() && !isSafeMediaUrl(s.url))) {
+    return NextResponse.json(
+      { error: { code: 'INVALID_MEDIA', message: 'URL screenshot harus diawali / atau https://' } },
+      { status: 400 },
+    );
   }
 
   let coverMediaId: number | null | undefined;
@@ -200,6 +224,13 @@ export async function POST(req: Request) {
       seoDescription: d.seoDescEn || d.taglineEn || d.taglineId,
     },
   ]);
+
+  await syncProductScreenshots(db, {
+    productId,
+    screenshots: d.screenshots,
+    productTitle: d.titleId,
+    userId: auth.admin.userId,
+  });
 
   const snapshot = await createProductSnapshot(db, productId);
   await saveRevisionSnapshot(db, {

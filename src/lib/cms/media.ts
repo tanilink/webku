@@ -1,7 +1,13 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { DbInstance } from '@/db/client';
-import { mediaAssets } from '@/db/schema';
+import { mediaAssets, productMedia } from '@/db/schema';
 import { sha256Hex } from '@/lib/security/crypto';
+
+export interface ScreenshotInput {
+  url: string;
+  altId?: string;
+  altEn?: string;
+}
 
 function inferMimeFromUrl(url: string): string {
   const clean = url.split('?')[0].toLowerCase();
@@ -35,6 +41,7 @@ export async function resolveOrCreateMediaId(
     mediaId?: number | null;
     url?: string | null;
     altText?: string;
+    altEn?: string;
     userId: number;
   },
 ): Promise<number | null | undefined> {
@@ -47,7 +54,18 @@ export async function resolveOrCreateMediaId(
   }
 
   const existing = await db.select({ id: mediaAssets.id }).from(mediaAssets).where(eq(mediaAssets.publicUrl, trimmed)).get();
-  if (existing) return existing.id;
+  if (existing) {
+    if (opts.altText || opts.altEn) {
+      await db
+        .update(mediaAssets)
+        .set({
+          ...(opts.altText ? { altId: opts.altText.slice(0, 200) } : {}),
+          ...(opts.altEn ? { altEn: opts.altEn.slice(0, 200) } : {}),
+        })
+        .where(eq(mediaAssets.id, existing.id));
+    }
+    return existing.id;
+  }
 
   const hash = await sha256Hex(trimmed);
   const inserted = await db
@@ -57,8 +75,8 @@ export async function resolveOrCreateMediaId(
       publicUrl: trimmed,
       mimeType: inferMimeFromUrl(trimmed),
       byteSize: 0,
-      altId: opts.altText || 'Product visual',
-      altEn: opts.altText || 'Product visual',
+      altId: (opts.altText || 'Product visual').slice(0, 200),
+      altEn: (opts.altEn || opts.altText || 'Product visual').slice(0, 200),
       sha256: hash,
       uploadedBy: opts.userId,
       createdAt: new Date().toISOString(),
@@ -66,4 +84,52 @@ export async function resolveOrCreateMediaId(
     .returning({ id: mediaAssets.id });
 
   return inserted[0]?.id ?? null;
+}
+
+export async function syncProductScreenshots(
+  db: DbInstance,
+  opts: {
+    productId: number;
+    screenshots?: ScreenshotInput[];
+    productTitle: string;
+    userId: number;
+  },
+): Promise<void> {
+  if (opts.screenshots === undefined) return;
+
+  const cleaned = opts.screenshots
+    .map((s) => ({
+      url: (s.url || '').trim(),
+      altId: (s.altId || '').trim(),
+      altEn: (s.altEn || '').trim(),
+    }))
+    .filter((s) => s.url.length > 0);
+
+  for (const s of cleaned) {
+    if (!isSafeMediaUrl(s.url)) {
+      throw new Error('URL screenshot harus diawali / atau https://');
+    }
+  }
+
+  await db
+    .delete(productMedia)
+    .where(and(eq(productMedia.productId, opts.productId), eq(productMedia.kind, 'screenshot')));
+
+  for (let i = 0; i < cleaned.length; i++) {
+    const item = cleaned[i];
+    const mediaId = await resolveOrCreateMediaId(db, {
+      url: item.url,
+      altText: item.altId || `${opts.productTitle} screenshot ${i + 1}`,
+      altEn: item.altEn || item.altId || `${opts.productTitle} screenshot ${i + 1}`,
+      userId: opts.userId,
+    });
+    if (mediaId) {
+      await db.insert(productMedia).values({
+        productId: opts.productId,
+        mediaId,
+        kind: 'screenshot',
+        sortOrder: i,
+      });
+    }
+  }
 }

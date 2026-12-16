@@ -302,5 +302,25 @@ describe('Admin Auth, MFA, RBAC, CMS CRUD & Revision Rollback', () => {
     expect(serveRes.headers.get('content-type')).toBe('image/png');
     const servedBytes = new Uint8Array(await serveRes.arrayBuffer());
     expect(servedBytes).toEqual(png1x1);
+
+    // 7. Publish product with uploaded screenshot and verify public product query returns it
+    const shotPatchRes = await patchAdminProduct(
+      new Request(`http://localhost/api/v1/admin/products/${prodId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', cookie },
+        body: JSON.stringify({
+          workflowState: 'published',
+          screenshots: [
+            { url: uploadJson.media.publicUrl, altId: 'Tampilan Beranda App', altEn: 'App Home Screen' },
+          ],
+        }),
+      }),
+      { params: Promise.resolve({ id: String(prodId) }) },
+    );
+    expect(shotPatchRes.status).toBe(200);
+    const updatedDetail = await getPublishedProductBySlug('integration-test-app', 'id');
+    expect(updatedDetail?.screenshots).toEqual([
+      { url: uploadJson.media.publicUrl, alt: 'Tampilan Beranda App' },
+    ]);
   });
 });

@@ -2,7 +2,20 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Image as ImageIcon, LogOut, ShieldCheck, Upload } from 'lucide-react';
+import { ArrowDown, ArrowUp, Download, FileJson, Image as ImageIcon, LogOut, ShieldCheck, Sparkles, Trash2, Upload } from 'lucide-react';
+import {
+  buildAiProductJsonTemplate,
+  buildAiProductPromptMarkdown,
+  EMPTY_PRODUCT_FORM,
+  formatFaqLines,
+  formatJsonArrayLines,
+  parseAiProductImport,
+  parseFaqLines,
+  parseLines,
+  productFormToAiJson,
+  SAMPLE_PRODUCT_FORM,
+  type ProductFormState,
+} from '@/lib/cms/ai-product-template';
 
 interface AdminUserInfo {
   id: number;
@@ -23,11 +36,11 @@ type TabKey =
   | 'inquiries'
   | 'security';
 
-async function prepareProductImageFile(file: File, kind: 'cover' | 'icon'): Promise<File> {
+async function prepareProductImageFile(file: File, kind: 'cover' | 'icon' | 'screenshot'): Promise<File> {
   if (typeof window === 'undefined' || !file.type.startsWith('image/')) return file;
-  const maxW = kind === 'cover' ? 1200 : 256;
-  const maxH = kind === 'cover' ? 750 : 256;
-  const quality = kind === 'cover' ? 0.86 : 0.9;
+  const maxW = kind === 'icon' ? 256 : kind === 'cover' ? 1200 : 1280;
+  const maxH = kind === 'icon' ? 256 : kind === 'cover' ? 750 : 960;
+  const quality = kind === 'icon' ? 0.9 : 0.85;
 
   try {
     const objectUrl = URL.createObjectURL(file);
@@ -94,142 +107,12 @@ export function AdminDashboardClient({
   const [auditData, setAuditData] = useState<any[]>([]);
   const [mfaSetupInfo, setMfaSetupInfo] = useState<{ secretBase32: string; otpauthUri: string; backupCodes: string[] } | null>(null);
 
-function parseLines(raw: string): string[] {
-  return raw
-    .split('\n')
-    .map((s) => s.trim())
-    .filter(Boolean);
-}
-
-function formatJsonArrayLines(rawJson: string | null | undefined): string {
-  if (!rawJson) return '';
-  try {
-    const arr = JSON.parse(rawJson);
-    return Array.isArray(arr) ? arr.join('\n') : '';
-  } catch {
-    return '';
-  }
-}
-
-function parseFaqLines(raw: string): { q: string; a: string }[] {
-  return raw
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => {
-      const idx = line.indexOf('|');
-      if (idx === -1) return { q: line, a: '-' };
-      return { q: line.slice(0, idx).trim(), a: line.slice(idx + 1).trim() || '-' };
-    });
-}
-
-function formatFaqLines(rawJson: string | null | undefined): string {
-  if (!rawJson) return '';
-  try {
-    const arr = JSON.parse(rawJson);
-    return Array.isArray(arr) ? arr.map((f: { q?: string; a?: string }) => `${f.q || ''} | ${f.a || ''}`).join('\n') : '';
-  } catch {
-    return '';
-  }
-}
-
-const EMPTY_PRODUCT_FORM = {
-  slug: '',
-  categoryId: 1,
-  status: 'development',
-  workflowState: 'draft',
-  isFeatured: false,
-  version: '1.0.0',
-  packageSize: '',
-  techStackCsv: '',
-  downloadUrl: '',
-  externalUrl: '',
-  repoUrl: '',
-  coverUrl: '',
-  iconUrl: '',
-  pricingLabelId: '',
-  pricingLabelEn: '',
-  titleId: '',
-  taglineId: '',
-  overviewId: '',
-  problemId: '',
-  featuresTextId: '',
-  benefitsTextId: '',
-  workflowId: '',
-  architectureId: '',
-  caseStudyId: '',
-  docsId: '',
-  changelogId: '',
-  faqTextId: '',
-  titleEn: '',
-  taglineEn: '',
-  overviewEn: '',
-  problemEn: '',
-  featuresTextEn: '',
-  benefitsTextEn: '',
-  workflowEn: '',
-  architectureEn: '',
-  caseStudyEn: '',
-  docsEn: '',
-  changelogEn: '',
-  faqTextEn: '',
-  seoTitleId: '',
-  seoDescId: '',
-  seoTitleEn: '',
-  seoDescEn: '',
-};
-
-const SAMPLE_PRODUCT_FORM = {
-  slug: 'contoh-aplikasi-kasir',
-  categoryId: 1,
-  status: 'development',
-  workflowState: 'draft',
-  isFeatured: false,
-  version: 'v1.0.0',
-  packageSize: '3.2 MB APK',
-  techStackCsv: 'Kotlin, Next.js, Cloudflare D1',
-  downloadUrl: '/apk/Smart%20HPP.apk',
-  externalUrl: 'https://ansor.studio/id/products',
-  repoUrl: '',
-  coverUrl: '/images/covers/kasir-pintar.webp',
-  iconUrl: '/images/icons/hpp.png',
-  pricingLabelId: 'Gratis / Paket Pro',
-  pricingLabelEn: 'Free / Pro Plan',
-  titleId: 'Contoh: Kasir Pintar UMKM',
-  taglineId: 'Aplikasi kasir cepat dengan cetak struk Bluetooth & rekap stok otomatis.',
-  overviewId:
-    '## Ringkasan Produk\nJelaskan manfaat utama aplikasi Anda secara singkat dan jelas.\n\n## Fitur Unggulan\n- Pencatatan transaksi harian real-time\n- Rekap laporan omzet & stok otomatis',
-  problemId: 'Pelaku UMKM kesulitan mencatat transaksi harian dan menghitung stok bahan secara rapi tanpa komputer mahal.',
-  featuresTextId: 'Cetak struk thermal Bluetooth\nRekap omzet & laba harian otomatis\nMode offline tanpa koneksi internet',
-  benefitsTextId: 'Mempercepat pelayanan kasir hingga 2x lipat\nMengurangi selisih stok dan kas harian',
-  workflowId: '1. Input menu -> 2. Kasir tap pesanan -> 3. Cetak struk / simpan PDF -> 4. Cek rekap omzet.',
-  architectureId: 'Android Native (Kotlin) dengan penyimpanan SQLite lokal dan sinkronisasi opsional via REST API.',
-  caseStudyId: '### Contoh Simulasi Omzet Harian\n| Item | Terjual | Total |\n| :--- | :--- | :--- |\n| Kopi Susu | 40 gelas | Rp 600.000 |',
-  docsId: 'Unduh APK atau akses portal resmi melalui tombol di atas, lalu masuk menggunakan akun demo.',
-  changelogId: '### v1.0.0\n- Rilis perdana fitur kasir cepat dan cetak struk Bluetooth.',
-  faqTextId: 'Apakah bisa dipakai offline? | Ya, seluruh data transaksi tersimpan lokal di perangkat.\nApakah gratis? | Versi dasar gratis untuk UMKM.',
-  titleEn: 'Sample: Smart SME POS',
-  taglineEn: 'Fast POS application with Bluetooth receipt printing and automated stock recap.',
-  overviewEn: '## Product Overview\nClearly describe how this application helps SME owners.',
-  problemEn: 'SMEs struggle to track daily transactions and ingredient inventory reliably.',
-  featuresTextEn: 'Bluetooth thermal printing\nAutomated daily profit recap\nFull offline support',
-  benefitsTextEn: 'Faster checkout flow\nAccurate daily cash closing',
-  workflowEn: '1. Add items -> 2. Tap order -> 3. Print receipt -> 4. Review daily summary.',
-  architectureEn: 'Native Kotlin client backed by local SQLite and optional REST sync.',
-  caseStudyEn: 'Supports fast retail & culinary checkout workflows.',
-  docsEn: 'Download the APK or visit the web portal using the CTA buttons above.',
-  changelogEn: '### v1.0.0\n- Initial release with fast checkout and receipt printing.',
-  faqTextEn: 'Does it work offline? | Yes, all data works offline on device.',
-  seoTitleId: 'Contoh Kasir Pintar UMKM — Ansor.studio',
-  seoDescId: 'Aplikasi kasir UMKM dengan cetak struk Bluetooth dan rekap laporan otomatis.',
-  seoTitleEn: 'Sample Smart SME POS — Ansor.studio',
-  seoDescEn: 'Fast POS app for SMEs with Bluetooth printing and automated daily reports.',
-};
-
   // Product create / edit form
   const [editingProductId, setEditingProductId] = useState<number | null>(null);
-  const [newProd, setNewProd] = useState(SAMPLE_PRODUCT_FORM);
-  const [uploadingImageKind, setUploadingImageKind] = useState<'cover' | 'icon' | null>(null);
+  const [newProd, setNewProd] = useState<ProductFormState>(SAMPLE_PRODUCT_FORM);
+  const [uploadingImageKind, setUploadingImageKind] = useState<'cover' | 'icon' | 'screenshot' | null>(null);
+  const [showAiPaste, setShowAiPaste] = useState(false);
+  const [aiPasteText, setAiPasteText] = useState('');
 
   // New Article form
   const [newArt, setNewArt] = useState({
@@ -370,6 +253,7 @@ const SAMPLE_PRODUCT_FORM = {
           repoUrl: newProd.repoUrl.trim() || null,
           coverUrl: newProd.coverUrl.trim() || null,
           iconUrl: newProd.iconUrl.trim() || null,
+          screenshots: newProd.screenshots.filter((s) => s.url.trim().length > 0),
           translations: {
             id: {
               title: newProd.titleId,
@@ -442,6 +326,7 @@ const SAMPLE_PRODUCT_FORM = {
         repoUrl: newProd.repoUrl.trim() || null,
         coverUrl: newProd.coverUrl.trim() || null,
         iconUrl: newProd.iconUrl.trim() || null,
+        screenshots: newProd.screenshots.filter((s) => s.url.trim().length > 0),
         titleId: newProd.titleId,
         taglineId: newProd.taglineId,
         overviewId: newProd.overviewId,
@@ -500,6 +385,13 @@ const SAMPLE_PRODUCT_FORM = {
       repoUrl: p.repoUrl || '',
       coverUrl: p.coverUrl || '',
       iconUrl: p.iconUrl || '',
+      screenshots: Array.isArray(p.screenshots)
+        ? p.screenshots.map((s: { url?: string; altId?: string; altEn?: string }) => ({
+            url: s.url || '',
+            altId: s.altId || '',
+            altEn: s.altEn || '',
+          }))
+        : [],
       pricingLabelId: p.pricing?.labelId || '',
       pricingLabelEn: p.pricing?.labelEn || '',
       titleId: idT.title || '',
@@ -540,33 +432,101 @@ const SAMPLE_PRODUCT_FORM = {
     setStatusMsg('Mode tambah produk baru aktif dengan contoh template.');
   }
 
+  async function uploadImageAsset(kind: 'cover' | 'icon' | 'screenshot', rawFile: File, suffixLabel?: string) {
+    const processed = await prepareProductImageFile(rawFile, kind);
+    const formData = new FormData();
+    formData.append('file', processed);
+    formData.append('kind', kind === 'cover' ? 'covers' : kind === 'icon' ? 'icons' : 'screenshots');
+    const baseAlt = newProd.titleId || newProd.slug || 'produk';
+    formData.append('altId', suffixLabel ? `${baseAlt} - ${suffixLabel}` : `${baseAlt} (${kind})`);
+    formData.append('altEn', suffixLabel ? `${newProd.titleEn || baseAlt} - ${suffixLabel}` : `${newProd.titleEn || baseAlt} (${kind})`);
+
+    const res = await fetch('/api/v1/admin/media', { method: 'POST', body: formData });
+    const json = await res.json().catch(() => null);
+    if (!res.ok || !json?.media?.publicUrl) {
+      throw new Error(json?.error?.message || `Gagal upload ${kind}.`);
+    }
+    const uploadedUrl = String(json.media.publicUrl);
+    setMediaOptions((prev) => [{ id: json.media.id, publicUrl: uploadedUrl, altId: json.media.altId || '' }, ...prev]);
+    return {
+      url: uploadedUrl,
+      altId: String(json.media.altId || ''),
+      altEn: String(json.media.altEn || json.media.altId || ''),
+      kb: Math.round((json.media.byteSize || processed.size) / 1024),
+    };
+  }
+
   async function handleDirectProductImageUpload(kind: 'cover' | 'icon', rawFile: File) {
     setUploadingImageKind(kind);
     setStatusMsg(kind === 'cover' ? 'Mengompres & mengunggah Cover Visual...' : 'Mengompres & mengunggah Ikon Produk...');
     try {
-      const processed = await prepareProductImageFile(rawFile, kind);
-      const formData = new FormData();
-      formData.append('file', processed);
-      formData.append('kind', kind === 'cover' ? 'covers' : 'icons');
-      formData.append('altId', `${newProd.titleId || newProd.slug || 'produk'} (${kind})`);
-      formData.append('altEn', `${newProd.titleEn || newProd.slug || 'product'} (${kind})`);
-
-      const res = await fetch('/api/v1/admin/media', { method: 'POST', body: formData });
-      const json = await res.json().catch(() => null);
-      if (!res.ok || !json?.media?.publicUrl) {
-        setStatusMsg(json?.error?.message || `Gagal upload ${kind}.`);
-        return;
-      }
-
-      const uploadedUrl = String(json.media.publicUrl);
-      setNewProd((prev) => (kind === 'cover' ? { ...prev, coverUrl: uploadedUrl } : { ...prev, iconUrl: uploadedUrl }));
-      setMediaOptions((prev) => [{ id: json.media.id, publicUrl: uploadedUrl, altId: json.media.altId || '' }, ...prev]);
-      setStatusMsg(`${kind === 'cover' ? 'Cover Visual' : 'Ikon Produk'} berhasil diunggah (${Math.round((json.media.byteSize || processed.size) / 1024)} KB). Jangan lupa klik Simpan.`);
-    } catch {
-      setStatusMsg(`Terjadi kesalahan saat mengunggah ${kind}.`);
+      const uploaded = await uploadImageAsset(kind, rawFile);
+      setNewProd((prev) => (kind === 'cover' ? { ...prev, coverUrl: uploaded.url } : { ...prev, iconUrl: uploaded.url }));
+      setStatusMsg(`${kind === 'cover' ? 'Cover Visual' : 'Ikon Produk'} berhasil diunggah (${uploaded.kb} KB). Jangan lupa klik Simpan.`);
+    } catch (err) {
+      setStatusMsg((err as Error).message || `Terjadi kesalahan saat mengunggah ${kind}.`);
     } finally {
       setUploadingImageKind(null);
     }
+  }
+
+  async function handleScreenshotFilesUpload(files: FileList) {
+    const fileArr = Array.from(files).filter((f) => f.type.startsWith('image/'));
+    if (!fileArr.length) return;
+    setUploadingImageKind('screenshot');
+    const added: { url: string; altId: string; altEn: string }[] = [];
+    try {
+      for (let i = 0; i < fileArr.length; i++) {
+        setStatusMsg(`Mengompres & mengunggah screenshot ${i + 1}/${fileArr.length}...`);
+        const cleanLabel = fileArr[i].name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim();
+        const uploaded = await uploadImageAsset('screenshot', fileArr[i], cleanLabel || `Screenshot ${newProd.screenshots.length + i + 1}`);
+        added.push({ url: uploaded.url, altId: uploaded.altId, altEn: uploaded.altEn });
+      }
+      setNewProd((prev) => ({ ...prev, screenshots: [...prev.screenshots, ...added] }));
+      setStatusMsg(`${added.length} screenshot aplikasi berhasil diunggah & ditambahkan ke galeri. Klik Simpan agar tersimpan.`);
+    } catch (err) {
+      if (added.length > 0) {
+        setNewProd((prev) => ({ ...prev, screenshots: [...prev.screenshots, ...added] }));
+      }
+      setStatusMsg((err as Error).message || 'Sebagian screenshot gagal diunggah.');
+    } finally {
+      setUploadingImageKind(null);
+    }
+  }
+
+  function handleMoveScreenshot(index: number, delta: -1 | 1) {
+    const target = index + delta;
+    if (target < 0 || target >= newProd.screenshots.length) return;
+    setNewProd((prev) => {
+      const copy = [...prev.screenshots];
+      const [moved] = copy.splice(index, 1);
+      copy.splice(target, 0, moved);
+      return { ...prev, screenshots: copy };
+    });
+  }
+
+  function triggerTextDownload(filename: string, content: string, mimeType: string) {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  function handleApplyAiImportText(rawText: string) {
+    const result = parseAiProductImport(rawText, categoriesData, newProd);
+    if (!result.ok) {
+      setStatusMsg(result.error);
+      return;
+    }
+    setNewProd(result.form);
+    setShowAiPaste(false);
+    setAiPasteText('');
+    setStatusMsg(result.summary);
   }
 
   async function handleDeleteProduct(p: any) {
@@ -886,6 +846,97 @@ const SAMPLE_PRODUCT_FORM = {
               </p>
             )}
 
+            {/* AI Template Download & Import Bar */}
+            <div
+              style={{
+                background: 'linear-gradient(135deg, var(--accent-soft) 0%, var(--bg-surface-2) 100%)',
+                border: '1px solid var(--accent-border)',
+                borderRadius: 10,
+                padding: 12,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: '0.84rem' }}>
+                <Sparkles size={15} color="var(--accent-strong)" />
+                Alur Cepat Postingan dengan AI (Download Template &rarr; Upload Hasil AI)
+              </div>
+              <p style={{ fontSize: '0.76rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
+                1) Download <strong>Prompt AI (.md)</strong> atau <strong>Schema JSON</strong> &rarr; 2) Kirim ke AI bersama catatan/foto aplikasi Anda &rarr; 3) Upload file JSON/MD hasil AI ke sini (otomatis mengisi seluruh kolom, Cover/Ikon &amp; Screenshot yang sudah di-upload tidak hilang).
+              </p>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                <button
+                  type="button"
+                  onClick={() => triggerTextDownload('ansor-product-ai-prompt.md', buildAiProductPromptMarkdown(categoriesData), 'text/markdown;charset=utf-8')}
+                  className="btn btn-secondary btn-sm"
+                >
+                  <Download size={13} /> Download Prompt AI (.md)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => triggerTextDownload('ansor-product-schema.json', buildAiProductJsonTemplate(categoriesData), 'application/json;charset=utf-8')}
+                  className="btn btn-secondary btn-sm"
+                >
+                  <FileJson size={13} /> Download Schema (.json)
+                </button>
+                <label className="btn btn-gold btn-sm" style={{ cursor: 'pointer' }}>
+                  <Upload size={13} /> Upload Hasil AI (.json / .md)
+                  <input
+                    type="file"
+                    accept=".json,.md,.txt,application/json,text/markdown,text/plain"
+                    hidden
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      e.currentTarget.value = '';
+                      if (!f) return;
+                      const txt = await f.text();
+                      handleApplyAiImportText(txt);
+                    }}
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setShowAiPaste((v) => !v)}
+                  className="btn btn-secondary btn-sm"
+                >
+                  {showAiPaste ? 'Tutup Paste' : 'Paste Teks AI'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerTextDownload(
+                      `${newProd.slug || 'produk'}-export.json`,
+                      JSON.stringify(productFormToAiJson(newProd, categoriesData), null, 2),
+                      'application/json;charset=utf-8',
+                    )
+                  }
+                  className="btn btn-secondary btn-sm"
+                >
+                  Export JSON
+                </button>
+              </div>
+              {showAiPaste && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
+                  <textarea
+                    className="form-control"
+                    rows={4}
+                    placeholder="Tempel blok JSON / output Markdown dari AI di sini..."
+                    value={aiPasteText}
+                    onChange={(e) => setAiPasteText(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleApplyAiImportText(aiPasteText)}
+                    className="btn btn-forest btn-sm"
+                    style={{ alignSelf: 'flex-start' }}
+                  >
+                    Terapkan Output AI ke Form
+                  </button>
+                </div>
+              )}
+            </div>
+
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
               <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.76rem', fontWeight: 700 }}>
                 Slug URL {editingProductId !== null ? '(ubah = auto 301)' : ''}
@@ -932,9 +983,9 @@ const SAMPLE_PRODUCT_FORM = {
               <input className="form-control" placeholder="Label Harga (misal: Gratis / Rp 299rb)" value={newProd.pricingLabelId} onChange={(e) => setNewProd({ ...newProd, pricingLabelId: e.target.value })} />
             </div>
 
-            <details style={{ background: 'var(--bg-surface-2)', padding: 12, borderRadius: 10 }} open={editingProductId !== null}>
+            <details style={{ background: 'var(--bg-surface-2)', padding: 12, borderRadius: 10 }} open={editingProductId !== null || newProd.screenshots.length > 0}>
               <summary style={{ cursor: 'pointer', fontWeight: 700, fontSize: '0.85rem' }}>
-                Cover Visual &amp; Ikon Produk (Upload Langsung / Pilih Media)
+                Cover Visual, Ikon &amp; Galeri Screenshot Aplikasi ({newProd.screenshots.length})
               </summary>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 12 }}>
                 <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
@@ -1036,6 +1087,160 @@ const SAMPLE_PRODUCT_FORM = {
                     </div>
                   </div>
                 </div>
+
+                {/* Galeri Screenshot Aplikasi Schema */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 10, background: 'var(--bg-surface)', borderRadius: 8, border: '1px solid var(--border-subtle)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: '0.8rem', fontWeight: 700 }}>Galeri Screenshot Aplikasi ({newProd.screenshots.length})</span>
+                    <label className="btn btn-gold btn-sm" style={{ cursor: uploadingImageKind === 'screenshot' ? 'wait' : 'pointer' }}>
+                      <Upload size={14} /> {uploadingImageKind === 'screenshot' ? 'Mengunggah...' : 'Upload Screenshot (Bisa Banyak)'}
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        multiple
+                        hidden
+                        disabled={uploadingImageKind !== null}
+                        onChange={(e) => {
+                          const fl = e.target.files;
+                          if (fl && fl.length > 0) void handleScreenshotFilesUpload(fl);
+                          e.currentTarget.value = '';
+                        }}
+                      />
+                    </label>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <select
+                      className="form-control"
+                      aria-label="Tambah Screenshot dari Media"
+                      value=""
+                      onChange={(e) => {
+                        const url = e.target.value;
+                        if (!url) return;
+                        const mediaMatch = mediaOptions.find((m) => m.publicUrl === url);
+                        setNewProd((prev) => ({
+                          ...prev,
+                          screenshots: [
+                            ...prev.screenshots,
+                            { url, altId: mediaMatch?.altId || `${prev.titleId || 'Produk'} screenshot`, altEn: '' },
+                          ],
+                        }));
+                      }}
+                      style={{ flex: 1, minWidth: 180 }}
+                    >
+                      <option value="">+ Tambah Screenshot dari Media Library...</option>
+                      {mediaOptions.map((m) => <option key={m.id} value={m.publicUrl}>{m.publicUrl}</option>)}
+                    </select>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() =>
+                        setNewProd((prev) => ({
+                          ...prev,
+                          screenshots: [...prev.screenshots, { url: '', altId: '', altEn: '' }],
+                        }))
+                      }
+                    >
+                      + Tambah URL Manual
+                    </button>
+                  </div>
+
+                  {newProd.screenshots.length === 0 ? (
+                    <p style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                      Belum ada screenshot. Klik <strong>Upload Screenshot (Bisa Banyak)</strong> untuk langsung memilih 1 atau beberapa gambar tampilan aplikasi.
+                    </p>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {newProd.screenshots.map((shot, idx) => (
+                        <div
+                          key={`${shot.url}-${idx}`}
+                          style={{
+                            display: 'flex',
+                            gap: 8,
+                            alignItems: 'center',
+                            padding: 8,
+                            background: 'var(--bg-surface-2)',
+                            borderRadius: 8,
+                            border: '1px solid var(--border-subtle)',
+                          }}
+                        >
+                          {shot.url ? (
+                            <img
+                              src={shot.url}
+                              alt={shot.altId || `Screenshot ${idx + 1}`}
+                              width={64}
+                              height={48}
+                              style={{ width: 64, height: 48, objectFit: 'cover', borderRadius: 6, flexShrink: 0, background: '#0d1814' }}
+                            />
+                          ) : (
+                            <div style={{ width: 64, height: 48, borderRadius: 6, border: '1px dashed var(--border-strong)', display: 'grid', placeItems: 'center', flexShrink: 0, color: 'var(--text-muted)' }}>
+                              <ImageIcon size={16} />
+                            </div>
+                          )}
+                          <div style={{ flex: 1, display: 'grid', gridTemplateColumns: '1fr', gap: 4 }}>
+                            <input
+                              className="form-control"
+                              placeholder="URL Screenshot (/api/v1/media/... atau /images/...)"
+                              value={shot.url}
+                              onChange={(e) =>
+                                setNewProd((prev) => ({
+                                  ...prev,
+                                  screenshots: prev.screenshots.map((s, i) => (i === idx ? { ...s, url: e.target.value } : s)),
+                                }))
+                              }
+                            />
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4 }}>
+                              <input
+                                className="form-control"
+                                placeholder="Caption (ID)"
+                                value={shot.altId}
+                                onChange={(e) =>
+                                  setNewProd((prev) => ({
+                                    ...prev,
+                                    screenshots: prev.screenshots.map((s, i) => (i === idx ? { ...s, altId: e.target.value } : s)),
+                                  }))
+                                }
+                              />
+                              <input
+                                className="form-control"
+                                placeholder="Caption (EN)"
+                                value={shot.altEn}
+                                onChange={(e) =>
+                                  setNewProd((prev) => ({
+                                    ...prev,
+                                    screenshots: prev.screenshots.map((s, i) => (i === idx ? { ...s, altEn: e.target.value } : s)),
+                                  }))
+                                }
+                              />
+                            </div>
+                          </div>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                            <button type="button" onClick={() => handleMoveScreenshot(idx, -1)} disabled={idx === 0} className="icon-btn" style={{ width: 28, height: 28 }} aria-label="Geser screenshot ke atas">
+                              <ArrowUp size={13} />
+                            </button>
+                            <button type="button" onClick={() => handleMoveScreenshot(idx, 1)} disabled={idx === newProd.screenshots.length - 1} className="icon-btn" style={{ width: 28, height: 28 }} aria-label="Geser screenshot ke bawah">
+                              <ArrowDown size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setNewProd((prev) => ({
+                                  ...prev,
+                                  screenshots: prev.screenshots.filter((_, i) => i !== idx),
+                                }))
+                              }
+                              className="icon-btn"
+                              style={{ width: 28, height: 28, color: 'var(--danger)' }}
+                              aria-label="Hapus screenshot"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             </details>
 
@@ -1079,10 +1284,23 @@ const SAMPLE_PRODUCT_FORM = {
               </div>
             </details>
 
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.86rem', cursor: 'pointer' }}>
-              <input type="checkbox" checked={newProd.isFeatured} onChange={(e) => setNewProd({ ...newProd, isFeatured: e.target.checked })} />
-              Tampilkan sebagai Produk Unggulan (Featured) di Beranda
-            </label>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.86rem', cursor: 'pointer' }}>
+                <input type="checkbox" checked={newProd.isFeatured} onChange={(e) => setNewProd({ ...newProd, isFeatured: e.target.checked })} />
+                Tampilkan sebagai Produk Unggulan (Featured) di Beranda
+              </label>
+              <select
+                className="form-control"
+                aria-label="Status Publikasi Produk"
+                value={newProd.workflowState}
+                onChange={(e) => setNewProd({ ...newProd, workflowState: e.target.value })}
+                style={{ width: 'auto', minWidth: 150 }}
+              >
+                <option value="draft">Simpan sebagai Draft</option>
+                <option value="published">Langsung Publish</option>
+                <option value="archived">Arsip (Archived)</option>
+              </select>
+            </div>
 
             <button type="submit" className="btn btn-gold btn-sm">
               {editingProductId !== null ? 'Simpan Perubahan' : 'Simpan Produk'}
