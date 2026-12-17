@@ -22,15 +22,6 @@ export function SiteFooter({ lang }: { lang: Lang }) {
             </p>
             <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
               <a
-                href="https://github.com/tanilink/webku"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn btn-secondary btn-sm"
-                style={{ background: 'rgba(246,239,226,0.1)', color: 'var(--forest-text)', borderColor: 'rgba(246,239,226,0.2)' }}
-              >
-                GitHub
-              </a>
-              <a
                 href="https://wa.me/6287859000779?text=Halo%20Mas%20Ansor"
                 target="_blank"
                 rel="noopener noreferrer"
@@ -59,14 +50,12 @@ export function SiteFooter({ lang }: { lang: Lang }) {
               <li><Link href={`/${lang}/workflow`} className="footer-link">{dict.nav.workflow}</Link></li>
               <li><Link href={`/${lang}/stack`} className="footer-link">{dict.nav.stack}</Link></li>
               <li><Link href={`/${lang}/contact`} className="footer-link">{dict.nav.contact}</Link></li>
-              <li><Link href="/admin" className="footer-link">{dict.nav.admin}</Link></li>
             </ul>
           </div>
 
           <div>
-            <h3 style={{ fontSize: '1rem', marginBottom: 12 }}>{lang === 'id' ? 'Legal & Kontak' : 'Legal & Contact'}</h3>
+            <h3 style={{ fontSize: '1rem', marginBottom: 12 }}>{lang === 'id' ? 'Legal & Lokasi' : 'Legal & Location'}</h3>
             <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <li><a href="mailto:hello@ansor.studio" className="footer-link">hello@ansor.studio</a></li>
               <li><span className="footer-link">Kediri, Jawa Timur — Indonesia</span></li>
               <li><Link href={`/${lang}/privacy`} className="footer-link">{lang === 'id' ? 'Kebijakan Privasi' : 'Privacy Policy'}</Link></li>
               <li><Link href={`/${lang}/terms`} className="footer-link">{lang === 'id' ? 'Ketentuan Layanan' : 'Terms of Service'}</Link></li>

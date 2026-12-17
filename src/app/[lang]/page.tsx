@@ -3,6 +3,7 @@ import { ArrowRight, Check, ChevronDown, Code2, Cpu, Layers, Shield, Smartphone,
 import { getPublishedArticles, getPublishedProducts, getPublishedServices } from '@/db/queries';
 import type { Lang } from '@/lib/i18n';
 import { HeroShowcaseClient, type ShowcaseSlide } from '@/components/content/HeroShowcaseClient';
+import { HeroPortraitInteractive } from '@/components/content/HeroPortraitInteractive';
 import { ProductCard } from '@/components/content/ProductCard';
 import { InquiryForm } from '@/components/content/InquiryForm';
 
@@ -47,7 +48,7 @@ export default async function HomePage({ params }: { params: Promise<{ lang: Lan
 
       {/* 1. EDITORIAL HERO */}
       <section className="hero-editorial" aria-labelledby="heroHeading">
-        <div>
+        <div className="hero-copy-col">
           <div className="hero-meta-table">
             <span>STUDIO</span>
             <span>ANSOR STUDIO 2.0</span>
@@ -56,7 +57,8 @@ export default async function HomePage({ params }: { params: Promise<{ lang: Lan
           </div>
 
           <h1 className="hero-title" id="heroHeading">
-            Android &amp; Web <span className="gold-word">Artisan.</span>
+            Android &amp; Web <br />
+            <span className="gold-word">Artisan.</span>
           </h1>
 
           <p className="hero-script-line">
@@ -84,7 +86,7 @@ export default async function HomePage({ params }: { params: Promise<{ lang: Lan
           </div>
         </div>
 
-        <HeroShowcaseClient slides={slides} lang={lang} />
+        <HeroPortraitInteractive lang={lang} />
       </section>
 
       {/* 2. DARK FOREST CONTACT & STACK STRIP */}
@@ -192,6 +194,12 @@ export default async function HomePage({ params }: { params: Promise<{ lang: Lan
             <ProductCard key={p.id} product={p} lang={lang} />
           ))}
         </div>
+
+        {slides.length > 0 && (
+          <div style={{ marginTop: 26 }}>
+            <HeroShowcaseClient slides={slides} lang={lang} />
+          </div>
+        )}
       </section>
 
       {/* 5. SERVICES & PACKAGES */}

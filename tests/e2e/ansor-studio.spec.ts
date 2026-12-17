@@ -5,6 +5,16 @@ test.describe('Ansor Studio 2.0 — Public & Bilingual User Journeys', () => {
     await page.goto('/id');
     await expect(page.locator('h1')).toContainText('Android & Web');
 
+    const portraitBtn = page.locator('.hero-portrait-stage');
+    await expect(portraitBtn).toBeVisible();
+    await portraitBtn.click();
+    await expect(portraitBtn).toHaveAttribute('aria-pressed', 'true');
+
+    const footer = page.locator('footer.site-footer');
+    await expect(footer).not.toContainText('Admin CMS');
+    await expect(footer).not.toContainText('hello@ansor.studio');
+    await expect(footer.getByRole('link', { name: 'GitHub' })).toHaveCount(0);
+
     await page.getByRole('link', { name: /Produk/i }).first().click();
     await expect(page).toHaveURL(/\/id\/products/);
 
