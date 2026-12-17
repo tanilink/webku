@@ -123,6 +123,7 @@ html {
   font-size: 16px;
   scroll-behavior: smooth;
   scroll-padding-top: 96px;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
@@ -137,7 +138,7 @@ body {
   color: var(--text-secondary);
   line-height: 1.68;
   min-height: 100vh;
-  overflow-x: hidden;
+  overflow-x: clip;
   transition: background-color 0.25s var(--ease), color 0.25s var(--ease);
 }
 
@@ -490,13 +491,13 @@ img {
   align-items: flex-end;
   position: relative;
   width: 100%;
+  max-width: 100%;
+  overflow: hidden;
 }
 
 .hero-portrait-stage {
-  --mx: 0px;
-  --my: 0px;
   position: relative;
-  width: min(100%, 420px);
+  width: min(100%, 400px);
   aspect-ratio: 1 / 0.96;
   display: flex;
   align-items: flex-end;
@@ -504,48 +505,49 @@ img {
   cursor: pointer;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
-  overflow: visible;
+  overflow: hidden;
 }
 
 .hero-portrait-halo {
   position: absolute;
-  bottom: 24px;
-  width: 82%;
+  bottom: 22px;
+  width: 80%;
   aspect-ratio: 1 / 1;
   border-radius: 50%;
   background: radial-gradient(circle at 38% 32%, #f4c462 0%, var(--accent) 62%, #d19022 100%);
-  box-shadow: 0 20px 50px -18px rgba(228, 168, 59, 0.55);
-  transform: translate3d(calc(var(--mx) * -0.45), calc(var(--my) * -0.45), 0) scale(1);
+  box-shadow: 0 20px 50px -18px rgba(228, 168, 59, 0.52);
+  transform: scale(1);
   transition: transform 0.45s var(--ease), box-shadow 0.45s var(--ease);
 }
 
 .hero-portrait-stage.is-active .hero-portrait-halo {
-  transform: translate3d(calc(var(--mx) * -0.6), calc(var(--my) * -0.6), 0) scale(1.05);
-  box-shadow: 0 26px 64px -14px rgba(228, 168, 59, 0.72);
+  transform: scale(1.04);
+  box-shadow: 0 24px 60px -14px rgba(228, 168, 59, 0.7);
 }
 
 .hero-portrait-ring {
   position: absolute;
   bottom: 12px;
-  width: 88%;
+  width: 86%;
   aspect-ratio: 1 / 1;
   border-radius: 50%;
   border: 2px dashed rgba(199, 136, 24, 0.36);
   pointer-events: none;
-  transition: transform 0.65s var(--ease), border-color 0.3s;
+  transform: rotate(0deg);
+  transition: transform 0.8s var(--ease), border-color 0.35s;
 }
 
 .hero-portrait-stage.is-active .hero-portrait-ring {
   border-color: var(--accent-strong);
-  animation: haloSpin 14s linear infinite;
+  transform: rotate(24deg);
 }
 
 .hero-portrait-leaf {
   position: absolute;
-  right: -6px;
-  bottom: 12px;
-  width: 112px;
-  height: 130px;
+  right: 6px;
+  bottom: 10px;
+  width: 96px;
+  height: 112px;
   color: var(--forest);
   pointer-events: none;
   transition: transform 0.45s var(--ease);
@@ -554,40 +556,39 @@ img {
   color: var(--accent);
 }
 .hero-portrait-stage.is-active .hero-portrait-leaf {
-  transform: rotate(5deg) translateY(-4px);
+  transform: rotate(4deg) translateY(-4px);
 }
 
 .hero-portrait-sparks {
   position: absolute;
   top: 8%;
   left: 11%;
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   color: var(--text-primary);
   pointer-events: none;
   transform: rotate(-18deg) scale(0.88);
-  opacity: 0.7;
-  transition: transform 0.35s var(--ease), opacity 0.35s, color 0.35s;
+  opacity: 0.65;
+  transition: transform 0.4s var(--ease), opacity 0.35s, color 0.35s;
 }
 .hero-portrait-stage.is-active .hero-portrait-sparks {
   color: var(--accent-strong);
   opacity: 1;
-  transform: rotate(-10deg) scale(1.18) translate(-4px, -6px);
+  transform: rotate(-10deg) scale(1.12) translateY(-4px);
 }
 
 .hero-portrait-figure {
   position: relative;
   z-index: 2;
-  width: 92%;
-  height: 96%;
+  width: 90%;
+  height: 95%;
   display: block;
-  transform: translate3d(calc(var(--mx) * 0.55), calc(var(--my) * 0.4), 0);
-  transition: transform 0.4s var(--ease);
-  animation: portraitIdleFloat 5.2s ease-in-out infinite;
+  transform: translateY(0) scale(1);
+  transition: transform 0.45s var(--ease);
 }
 
 .hero-portrait-stage.is-active .hero-portrait-figure {
-  animation: portraitWaveBounce 0.68s var(--ease) forwards;
+  transform: translateY(-5px) scale(1.02);
 }
 
 .hero-portrait-img {
@@ -597,65 +598,51 @@ img {
   height: 100%;
   object-fit: contain;
   object-position: bottom center;
-  filter: drop-shadow(0 16px 26px rgba(13, 24, 20, 0.24));
-  transition: opacity 0.26s var(--ease), transform 0.38s var(--ease);
+  filter: drop-shadow(0 14px 24px rgba(13, 24, 20, 0.22));
+  transition: opacity 0.32s var(--ease), transform 0.42s var(--ease);
 }
 
 .hero-portrait-idle.is-hidden {
   opacity: 0;
-  transform: scale(0.98);
+  transform: scale(0.985);
 }
 
 .hero-portrait-wave {
   opacity: 0;
-  transform: scale(0.96) translateY(6px);
+  transform: scale(0.98) translateY(4px);
 }
 
 .hero-portrait-wave.is-shown {
   opacity: 1;
-  transform: scale(1.03) translateY(0);
+  transform: scale(1) translateY(0);
 }
 
 .hero-portrait-greeting {
   position: absolute;
-  left: 6%;
-  bottom: 18px;
+  left: 12px;
+  bottom: 16px;
   z-index: 3;
-  padding: 6px 13px;
+  padding: 6px 12px;
   border-radius: var(--radius-full);
   background: var(--bg-surface);
   color: var(--text-primary);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-card);
   font-family: var(--font-sans);
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   font-weight: 600;
   white-space: nowrap;
-  transition: transform 0.3s var(--ease), background-color 0.25s, color 0.25s, border-color 0.25s;
+  max-width: calc(100% - 24px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: transform 0.35s var(--ease), background-color 0.25s, color 0.25s, border-color 0.25s;
 }
 
 .hero-portrait-stage.is-active .hero-portrait-greeting {
   background: var(--forest);
   color: var(--forest-text);
   border-color: var(--accent);
-  transform: translateY(-4px) scale(1.04);
-}
-
-@keyframes portraitIdleFloat {
-  0%, 100% { transform: translateY(0px); }
-  50% { transform: translateY(-5px); }
-}
-
-@keyframes portraitWaveBounce {
-  0% { transform: translate3d(var(--mx), var(--my), 0) scale(1) rotate(0deg); }
-  35% { transform: translate3d(var(--mx), calc(var(--my) - 9px), 0) scale(1.035) rotate(-1.5deg); }
-  70% { transform: translate3d(var(--mx), calc(var(--my) - 3px), 0) scale(1.02) rotate(1deg); }
-  100% { transform: translate3d(var(--mx), calc(var(--my) - 4px), 0) scale(1.025) rotate(0deg); }
-}
-
-@keyframes haloSpin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
+  transform: translateY(-3px);
 }
 
 .hero-meta-table {

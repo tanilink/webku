@@ -2,7 +2,6 @@ import Link from 'next/link';
 import { ArrowRight, Check, ChevronDown, Code2, Cpu, Layers, Shield, Smartphone, Terminal } from 'lucide-react';
 import { getPublishedArticles, getPublishedProducts, getPublishedServices } from '@/db/queries';
 import type { Lang } from '@/lib/i18n';
-import { HeroShowcaseClient, type ShowcaseSlide } from '@/components/content/HeroShowcaseClient';
 import { HeroPortraitInteractive } from '@/components/content/HeroPortraitInteractive';
 import { ProductCard } from '@/components/content/ProductCard';
 import { InquiryForm } from '@/components/content/InquiryForm';
@@ -18,19 +17,6 @@ export default async function HomePage({ params }: { params: Promise<{ lang: Lan
   ]);
 
   const featuredProducts = products.filter((p) => p.isFeatured).slice(0, 6);
-  const showcaseIds = ['smart-hpp', 'markaz-laundry', 'desa-kebonrejo'];
-  const slides: ShowcaseSlide[] = showcaseIds
-    .map((slug) => products.find((p) => p.slug === slug))
-    .filter((p): p is NonNullable<typeof p> => Boolean(p))
-    .map((p) => ({
-      slug: p.slug,
-      title: p.title,
-      tagline: p.tagline,
-      version: p.version,
-      category: p.categoryName,
-      imageUrl: p.coverUrl || '/images/covers/garudatel.webp',
-      iconUrl: p.iconUrl,
-    }));
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -194,12 +180,6 @@ export default async function HomePage({ params }: { params: Promise<{ lang: Lan
             <ProductCard key={p.id} product={p} lang={lang} />
           ))}
         </div>
-
-        {slides.length > 0 && (
-          <div style={{ marginTop: 26 }}>
-            <HeroShowcaseClient slides={slides} lang={lang} />
-          </div>
-        )}
       </section>
 
       {/* 5. SERVICES & PACKAGES */}

@@ -9,6 +9,12 @@ test.describe('Ansor Studio 2.0 — Public & Bilingual User Journeys', () => {
     await expect(portraitBtn).toBeVisible();
     await portraitBtn.click();
     await expect(portraitBtn).toHaveAttribute('aria-pressed', 'true');
+    const scrollInfo = await page.evaluate(() => ({
+      scrollX: window.scrollX,
+      overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+    }));
+    expect(scrollInfo).toEqual({ scrollX: 0, overflow: false });
+    await expect(page.locator('.forest-hero-card')).toHaveCount(0);
 
     const footer = page.locator('footer.site-footer');
     await expect(footer).not.toContainText('Admin CMS');
