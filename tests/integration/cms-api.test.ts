@@ -22,6 +22,7 @@ import { POST as postMfaVerify } from '@/app/api/v1/auth/mfa/verify/route';
 import { GET as getAdminProducts, POST as postAdminProduct } from '@/app/api/v1/admin/products/route';
 import { PATCH as patchAdminProduct } from '@/app/api/v1/admin/products/[id]/route';
 import { POST as postAdminMedia } from '@/app/api/v1/admin/media/route';
+import { POST as postAdminAppUpload } from '@/app/api/v1/admin/app-upload/route';
 import { GET as getMediaAsset } from '@/app/api/v1/media/[...key]/route';
 import { GET as getRevisions, POST as postRollback } from '@/app/api/v1/admin/revisions/route';
 
@@ -322,5 +323,31 @@ describe('Admin Auth, MFA, RBAC, CMS CRUD & Revision Rollback', () => {
     expect(updatedDetail?.screenshots).toEqual([
       { url: uploadJson.media.publicUrl, alt: 'Tampilan Beranda App' },
     ]);
+
+    // 8. Verify direct APK binary upload via raw stream headers + public APK manifest
+    const fakeZipApk = Uint8Array.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00, 0x08, 0x00]);
+    const appUploadRes = await postAdminAppUpload(
+      new Request('http://localhost/api/v1/admin/app-upload', {
+        method: 'POST',
+        headers: {
+          cookie,
+          'content-type': 'application/octet-stream',
+          'x-file-name': 'ScanbugPro-Test.apk',
+          'x-file-mime': 'application/vnd.android.package-archive',
+        },
+        body: fakeZipApk,
+      }),
+    );
+    expect(appUploadRes.status).toBe(201);
+    const appUploadJson = await appUploadRes.json();
+    expect(appUploadJson.media.publicUrl).toMatch(/^\/api\/v1\/media\/apps\/\d+-scanbugpro-test\.apk$/);
+    expect(appUploadJson.sizeLabel).toContain('APK');
+
+    const adminListRes = await getAdminProducts(
+      new Request('http://localhost/api/v1/admin/products', { headers: { cookie } }),
+    );
+    const adminListJson = await adminListRes.json();
+    expect(Array.isArray(adminListJson.publicApks)).toBe(true);
+    expect(adminListJson.publicApks.some((a: { filename: string }) => a.filename === 'ScanbugPro311.apk')).toBe(true);
   });
 });

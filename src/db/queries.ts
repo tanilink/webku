@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { and, desc, eq } from 'drizzle-orm';
 import { getDb } from './client';
 import {
@@ -107,88 +108,94 @@ function safeParseJson<T>(raw: string | null | undefined, fallback: T): T {
   }
 }
 
-export async function getCategories() {
+export const getCategories = cache(async () => {
   const db = await getDb();
   return db.select().from(productCategories).orderBy(productCategories.sortOrder).all();
-}
+});
+
+const getPublishedProductsCached = cache(
+  async (lang: Lang, categorySlug?: string, status?: string, featuredOnly?: boolean): Promise<PublicProductSummary[]> => {
+    const db = await getDb();
+    const [rows, cats, transRows, allMedia] = await Promise.all([
+      db
+        .select()
+        .from(products)
+        .where(eq(products.workflowState, 'published'))
+        .orderBy(desc(products.isFeatured), desc(products.popularityScore))
+        .all(),
+      db.select().from(productCategories).all(),
+      db
+        .select({
+          productId: productTranslations.productId,
+          lang: productTranslations.lang,
+          title: productTranslations.title,
+          tagline: productTranslations.tagline,
+        })
+        .from(productTranslations)
+        .all(),
+      db.select({ id: mediaAssets.id, publicUrl: mediaAssets.publicUrl }).from(mediaAssets).all(),
+    ]);
+
+    const catById = new Map(cats.map((c) => [c.id, c]));
+    const transByProd = new Map<number, typeof transRows>();
+    for (const t of transRows) {
+      const arr = transByProd.get(t.productId) ?? [];
+      arr.push(t);
+      transByProd.set(t.productId, arr);
+    }
+    const mediaById = new Map(allMedia.map((m) => [m.id, m]));
+
+    const result: PublicProductSummary[] = [];
+
+    for (const p of rows) {
+      const cat = catById.get(p.categoryId);
+      if (!cat) continue;
+      if (categorySlug && cat.slug !== categorySlug) continue;
+      if (status && p.status !== status) continue;
+      if (featuredOnly && !p.isFeatured) continue;
+
+      const list = transByProd.get(p.id) ?? [];
+      const exact = list.find((t) => t.lang === lang);
+      const fallback = list.find((t) => t.lang === 'id') ?? list[0];
+      const t = exact ?? fallback;
+      if (!t) continue;
+
+      result.push({
+        id: p.id,
+        slug: p.slug,
+        categorySlug: cat.slug,
+        categoryName: lang === 'en' ? cat.nameEn : cat.nameId,
+        status: p.status,
+        isFeatured: p.isFeatured,
+        popularityScore: p.popularityScore,
+        version: p.version,
+        packageSize: p.packageSize,
+        techStack: safeParseJson<string[]>(p.techStackJson, []),
+        downloadUrl: p.downloadUrl,
+        externalUrl: p.externalUrl,
+        coverUrl: p.coverMediaId ? (mediaById.get(p.coverMediaId)?.publicUrl ?? null) : null,
+        iconUrl: p.iconMediaId ? (mediaById.get(p.iconMediaId)?.publicUrl ?? null) : null,
+        title: t.title,
+        tagline: t.tagline,
+        usedFallbackLang: !exact && t.lang !== lang,
+      });
+    }
+
+    return result;
+  },
+);
 
 export async function getPublishedProducts(
   lang: Lang,
   filters?: { categorySlug?: string; status?: string; featuredOnly?: boolean },
 ): Promise<PublicProductSummary[]> {
-  const db = await getDb();
-  const [rows, cats, transRows, allMedia] = await Promise.all([
-    db
-      .select()
-      .from(products)
-      .where(eq(products.workflowState, 'published'))
-      .orderBy(desc(products.isFeatured), desc(products.popularityScore))
-      .all(),
-    db.select().from(productCategories).all(),
-    db
-      .select({
-        productId: productTranslations.productId,
-        lang: productTranslations.lang,
-        title: productTranslations.title,
-        tagline: productTranslations.tagline,
-      })
-      .from(productTranslations)
-      .all(),
-    db.select({ id: mediaAssets.id, publicUrl: mediaAssets.publicUrl }).from(mediaAssets).all(),
-  ]);
-
-  const catById = new Map(cats.map((c) => [c.id, c]));
-  const transByProd = new Map<number, typeof transRows>();
-  for (const t of transRows) {
-    const arr = transByProd.get(t.productId) ?? [];
-    arr.push(t);
-    transByProd.set(t.productId, arr);
-  }
-  const mediaById = new Map(allMedia.map((m) => [m.id, m]));
-
-  const result: PublicProductSummary[] = [];
-
-  for (const p of rows) {
-    const cat = catById.get(p.categoryId);
-    if (!cat) continue;
-    if (filters?.categorySlug && cat.slug !== filters.categorySlug) continue;
-    if (filters?.status && p.status !== filters.status) continue;
-    if (filters?.featuredOnly && !p.isFeatured) continue;
-
-    const list = transByProd.get(p.id) ?? [];
-    const exact = list.find((t) => t.lang === lang);
-    const fallback = list.find((t) => t.lang === 'id') ?? list[0];
-    const t = exact ?? fallback;
-    if (!t) continue;
-
-    result.push({
-      id: p.id,
-      slug: p.slug,
-      categorySlug: cat.slug,
-      categoryName: lang === 'en' ? cat.nameEn : cat.nameId,
-      status: p.status,
-      isFeatured: p.isFeatured,
-      popularityScore: p.popularityScore,
-      version: p.version,
-      packageSize: p.packageSize,
-      techStack: safeParseJson<string[]>(p.techStackJson, []),
-      downloadUrl: p.downloadUrl,
-      externalUrl: p.externalUrl,
-      coverUrl: p.coverMediaId ? (mediaById.get(p.coverMediaId)?.publicUrl ?? null) : null,
-      iconUrl: p.iconMediaId ? (mediaById.get(p.iconMediaId)?.publicUrl ?? null) : null,
-      title: t.title,
-      tagline: t.tagline,
-      usedFallbackLang: !exact && t.lang !== lang,
-    });
-  }
-
-  return result;
+  return getPublishedProductsCached(lang, filters?.categorySlug, filters?.status, filters?.featuredOnly);
 }
 
-export async function getPublishedProductBySlug(
+export const getPublishedProductBySlug = cache(async (
   slug: string,
   lang: Lang,
-): Promise<PublicProductDetail | null> {
+): Promise<PublicProductDetail | null> => {
   const db = await getDb();
   const p = await db
     .select()
@@ -255,9 +262,9 @@ export async function getPublishedProductBySlug(
     seoDescription: t.seoDescription || t.tagline,
     usedFallbackLang: !exact && t.lang !== lang,
   };
-}
+});
 
-export async function getPublishedServices(lang: Lang): Promise<PublicServiceItem[]> {
+export const getPublishedServices = cache(async (lang: Lang): Promise<PublicServiceItem[]> => {
   const db = await getDb();
   const [rows, transRows] = await Promise.all([
     db
@@ -293,17 +300,15 @@ export async function getPublishedServices(lang: Lang): Promise<PublicServiceIte
     });
   }
   return out;
-}
+});
 
 export async function getPublishedServiceBySlug(slug: string, lang: Lang): Promise<PublicServiceItem | null> {
   const all = await getPublishedServices(lang);
   return all.find((s) => s.slug === slug) ?? null;
 }
 
-export async function getPublishedArticles(
-  lang: Lang,
-  filters?: { category?: string; tag?: string },
-): Promise<PublicJournalItem[]> {
+const getPublishedArticlesCached = cache(
+  async (lang: Lang, category?: string, tag?: string): Promise<PublicJournalItem[]> => {
   const db = await getDb();
   const [rows, trans, allAuthors, allMedia, allTagLinks] = await Promise.all([
     db
@@ -339,11 +344,11 @@ export async function getPublishedArticles(
   const result: PublicJournalItem[] = [];
 
   for (const a of rows) {
-    if (filters?.category && a.category !== filters.category) continue;
+    if (category && a.category !== category) continue;
     const itemTags = allTagLinks
       .filter((tl) => tl.entityType === 'article' && tl.entityId === a.id)
       .map((tl) => tl.slug);
-    if (filters?.tag && !itemTags.includes(filters.tag)) continue;
+    if (tag && !itemTags.includes(tag)) continue;
 
     const list = trans.filter((t) => t.articleId === a.id);
     const exact = list.find((t) => t.lang === lang);
@@ -376,9 +381,16 @@ export async function getPublishedArticles(
     });
   }
   return result;
+});
+
+export async function getPublishedArticles(
+  lang: Lang,
+  filters?: { category?: string; tag?: string },
+): Promise<PublicJournalItem[]> {
+  return getPublishedArticlesCached(lang, filters?.category, filters?.tag);
 }
 
-export async function getPublishedArticleBySlug(slug: string, lang: Lang): Promise<PublicJournalItem | null> {
+export const getPublishedArticleBySlug = cache(async (slug: string, lang: Lang): Promise<PublicJournalItem | null> => {
   const db = await getDb();
   const a = await db
     .select()
@@ -428,7 +440,7 @@ export async function getPublishedArticleBySlug(slug: string, lang: Lang): Promi
     seoDescription: t.seoDescription || t.excerpt,
     usedFallbackLang: !exact && t.lang !== lang,
   };
-}
+});
 
 export async function searchAllContent(query: string, lang: Lang) {
   const q = query.trim().toLowerCase();

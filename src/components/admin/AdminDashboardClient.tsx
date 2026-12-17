@@ -98,6 +98,7 @@ export function AdminDashboardClient({
   const [productsData, setProductsData] = useState<any[]>([]);
   const [categoriesData, setCategoriesData] = useState<any[]>([]);
   const [mediaOptions, setMediaOptions] = useState<{ id: number; publicUrl: string; altId: string }[]>([]);
+  const [publicApks, setPublicApks] = useState<{ filename: string; url: string; sizeBytes: number; sizeLabel: string }[]>([]);
   const [servicesData, setServicesData] = useState<any[]>([]);
   const [journalData, setJournalData] = useState<any[]>([]);
   const [mediaData, setMediaData] = useState<any[]>([]);
@@ -111,6 +112,7 @@ export function AdminDashboardClient({
   const [editingProductId, setEditingProductId] = useState<number | null>(null);
   const [newProd, setNewProd] = useState<ProductFormState>(SAMPLE_PRODUCT_FORM);
   const [uploadingImageKind, setUploadingImageKind] = useState<'cover' | 'icon' | 'screenshot' | null>(null);
+  const [uploadingAppBinary, setUploadingAppBinary] = useState(false);
   const [showAiPaste, setShowAiPaste] = useState(false);
   const [aiPasteText, setAiPasteText] = useState('');
 
@@ -136,6 +138,7 @@ export function AdminDashboardClient({
           setProductsData(json.items || []);
           setCategoriesData(json.categories || []);
           setMediaOptions(json.media || []);
+          setPublicApks(json.publicApks || []);
           if (json.categories?.[0]) setNewProd((p) => ({ ...p, categoryId: json.categories[0].id }));
         }
       } else if (activeTab === 'categories') {
@@ -454,6 +457,42 @@ export function AdminDashboardClient({
       altEn: String(json.media.altEn || json.media.altId || ''),
       kb: Math.round((json.media.byteSize || processed.size) / 1024),
     };
+  }
+
+  async function handleDirectAppBinaryUpload(file: File) {
+    setUploadingAppBinary(true);
+    setStatusMsg(`Mengunggah file aplikasi "${file.name}"...`);
+    try {
+      const res = await fetch('/api/v1/admin/app-upload', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          'X-File-Name': encodeURIComponent(file.name),
+          'X-File-Mime': file.type || 'application/octet-stream',
+        },
+        body: file,
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.media?.publicUrl) {
+        setStatusMsg(json?.error?.message || 'Gagal mengunggah file aplikasi.');
+        return;
+      }
+      const uploadedUrl = String(json.media.publicUrl);
+      const sizeLabel = String(json.sizeLabel || '');
+      setNewProd((prev) => ({
+        ...prev,
+        downloadUrl: uploadedUrl,
+        packageSize: sizeLabel || prev.packageSize,
+      }));
+      setMediaOptions((prev) => [{ id: json.media.id, publicUrl: uploadedUrl, altId: file.name }, ...prev]);
+      setStatusMsg(
+        `File "${file.name}" (${sizeLabel}) berhasil diunggah via ${json.storage}! Link download & ukuran otomatis terisi. Klik Simpan agar tayang.`,
+      );
+    } catch {
+      setStatusMsg('Terjadi kesalahan jaringan saat mengunggah file aplikasi.');
+    } finally {
+      setUploadingAppBinary(false);
+    }
   }
 
   async function handleDirectProductImageUpload(kind: 'cover' | 'icon', rawFile: File) {
@@ -974,14 +1013,58 @@ export function AdminDashboardClient({
             <textarea className="form-control" rows={4} placeholder="Ringkasan Markdown..." required value={newProd.overviewId} onChange={(e) => setNewProd({ ...newProd, overviewId: e.target.value })} />
 
             <input className="form-control" placeholder="Tech stack (pisahkan koma: Kotlin, Next.js)" value={newProd.techStackCsv} onChange={(e) => setNewProd({ ...newProd, techStackCsv: e.target.value })} />
+
+            {/* Direct APK / App Binary Upload & Picker */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 10, background: 'var(--bg-surface-2)', borderRadius: 8, border: '1px solid var(--border-subtle)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '0.82rem', fontWeight: 700 }}>File Aplikasi / APK (Upload Langsung / Pilih APK)</span>
+                <label className="btn btn-gold btn-sm" style={{ cursor: uploadingAppBinary ? 'wait' : 'pointer' }}>
+                  <Upload size={14} /> {uploadingAppBinary ? 'Mengunggah APK...' : 'Upload APK / PDF / EPUB'}
+                  <input
+                    type="file"
+                    accept=".apk,.pdf,.epub,application/vnd.android.package-archive,application/pdf,application/epub+zip"
+                    hidden
+                    disabled={uploadingAppBinary}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.currentTarget.value = '';
+                      if (f) void handleDirectAppBinaryUpload(f);
+                    }}
+                  />
+                </label>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                <select
+                  className="form-control"
+                  aria-label="Pilih APK dari Server"
+                  value={publicApks.some((a) => a.url === newProd.downloadUrl) ? newProd.downloadUrl : ''}
+                  onChange={(e) => {
+                    const url = e.target.value;
+                    if (!url) return;
+                    const match = publicApks.find((a) => a.url === url);
+                    setNewProd((prev) => ({
+                      ...prev,
+                      downloadUrl: url,
+                      packageSize: match?.sizeLabel || prev.packageSize,
+                    }));
+                  }}
+                >
+                  <option value="">-- Pilih File APK di /public/apk --</option>
+                  {publicApks.map((apk) => (
+                    <option key={apk.url} value={apk.url}>
+                      {apk.filename} ({apk.sizeLabel})
+                    </option>
+                  ))}
+                </select>
+                <input className="form-control" placeholder="URL Download APK/PDF (opsional)" value={newProd.downloadUrl} onChange={(e) => setNewProd({ ...newProd, downloadUrl: e.target.value })} />
+              </div>
+            </div>
+
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-              <input className="form-control" placeholder="URL Download APK/PDF (opsional)" value={newProd.downloadUrl} onChange={(e) => setNewProd({ ...newProd, downloadUrl: e.target.value })} />
               <input className="form-control" placeholder="URL Situs / Demo (opsional)" value={newProd.externalUrl} onChange={(e) => setNewProd({ ...newProd, externalUrl: e.target.value })} />
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
               <input className="form-control" placeholder="URL Repository GitHub (opsional)" value={newProd.repoUrl} onChange={(e) => setNewProd({ ...newProd, repoUrl: e.target.value })} />
-              <input className="form-control" placeholder="Label Harga (misal: Gratis / Rp 299rb)" value={newProd.pricingLabelId} onChange={(e) => setNewProd({ ...newProd, pricingLabelId: e.target.value })} />
             </div>
+            <input className="form-control" placeholder="Label Harga (misal: Gratis / Rp 299rb)" value={newProd.pricingLabelId} onChange={(e) => setNewProd({ ...newProd, pricingLabelId: e.target.value })} />
 
             <details style={{ background: 'var(--bg-surface-2)', padding: 12, borderRadius: 10 }} open={editingProductId !== null || newProd.screenshots.length > 0}>
               <summary style={{ cursor: 'pointer', fontWeight: 700, fontSize: '0.85rem' }}>

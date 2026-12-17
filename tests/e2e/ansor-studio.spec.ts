@@ -99,8 +99,9 @@ test.describe('Ansor Studio 2.0 — Admin CMS & Authorization E2E', () => {
     await row.getByRole('button', { name: 'Publish' }).click();
     await expect(page.getByRole('status')).toContainText(/published/i);
 
-    // Edit the published product via UI Edit mode + Screenshot + AI Paste Import
+    // Verify APK catalog picker lists ScanbugPro311.apk and edit via AI Paste Import
     await row.getByRole('button', { name: 'Edit' }).click();
+    await expect(page.locator('select[aria-label="Pilih APK dari Server"] option', { hasText: 'ScanbugPro311.apk' })).toHaveCount(1);
     await page.getByRole('button', { name: 'Paste Teks AI' }).click();
     await page
       .locator('textarea[placeholder^="Tempel blok JSON"]')
@@ -109,6 +110,9 @@ test.describe('Ansor Studio 2.0 — Admin CMS & Authorization E2E', () => {
           slug,
           status: 'live',
           workflowState: 'published',
+          links: {
+            downloadUrl: '/apk/ScanbugPro311.apk',
+          },
           media: {
             coverUrl: '/images/covers/kasir-pintar.webp',
             iconUrl: '/images/icons/hpp.png',
@@ -117,8 +121,10 @@ test.describe('Ansor Studio 2.0 — Admin CMS & Authorization E2E', () => {
           id: {
             title: 'E2E Test Product Edited',
             tagline: 'Automated QA product edited via AI template',
-            overview: 'Product edited with AI JSON import.',
+            overview: '## Ringkasan Produk\nProduct edited with AI JSON import.',
             problem: 'Masalah E2E terupdate via editor lengkap.',
+            caseStudy:
+              '| Target | Status | IP | CDN | Port Terbuka | HTTP / WS |\n| :--- | :--- | :--- | :--- | :--- | :--- |\n| `cdn.contoh-target.com` | Active | `104.16.132.229` | Cloudflare | `80 (48ms)`, `443 (52ms)` | `HTTPS 200` • `WS` |',
             docs: 'Akses portal demo resmi di https://ansor.studio.',
             changelog: '### v2.0.0\n- Pembaruan lengkap dari Admin CMS.',
           },
@@ -140,11 +146,15 @@ test.describe('Ansor Studio 2.0 — Admin CMS & Authorization E2E', () => {
     await page.getByRole('button', { name: /Simpan Redirect/i }).click();
     await expect(page.locator(`text=/legacy-${slug}`)).toBeVisible();
 
-    // Verify edited product + uploaded screenshot gallery renders publicly on standalone URL
+    // Verify edited product + wide table scroll + no horizontal overflow + screenshot gallery
     await page.goto(`/id/products/${slug}`);
     await expect(page.locator('h1')).toContainText('E2E Test Product Edited');
     await expect(page.locator('body')).toContainText('Masalah E2E terupdate via editor lengkap.');
     await expect(page.locator('body')).toContainText('Pembaruan lengkap dari Admin CMS.');
     await expect(page.locator('body')).toContainText('Galeri Screenshot (1)');
+    await expect(page.locator('.prose-table-wrap table')).toHaveCount(1);
+    await expect(page.locator('.prose h2', { hasText: 'Ringkasan Produk' })).toHaveCount(0);
+    const hasHorizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+    expect(hasHorizontalOverflow).toBe(false);
   });
 });

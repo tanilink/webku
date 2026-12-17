@@ -5,7 +5,10 @@ const ROUTES_TO_MEASURE = ['/id', '/id/products', '/en/products/smart-hpp', '/id
 
 test.describe('Core Web Vitals & Accessibility Telemetry', () => {
   test.beforeAll(async ({ request }) => {
-    await request.get('/id');
+    await Promise.all([
+      request.get('/id'),
+      request.get('/en/products/smart-hpp'),
+    ]);
   });
 
   for (const route of ROUTES_TO_MEASURE) {

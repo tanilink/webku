@@ -72,7 +72,11 @@ export default async function ProductDetailPage({
   const pricingLabel = getPricingLabel(product.pricing, lang);
   const workflowSteps = product.workflowMd ? parseWorkflowSteps(product.workflowMd) : [];
 
-  const overviewHtml = renderMarkdownWithToc(product.overviewMd).html;
+  const cleanedOverviewMd = product.overviewMd
+    .replace(/^\s*#{1,3}\s*(?:Ringkasan Produk|Product Overview|Overview)\s*(?:\r?\n)+/i, '')
+    .trim();
+
+  const overviewHtml = renderMarkdownWithToc(cleanedOverviewMd || product.overviewMd).html;
   const problemHtml = product.problemMd ? renderMarkdownWithToc(product.problemMd).html : '';
   const workflowHtml =
     product.workflowMd && workflowSteps.length === 0 ? renderMarkdownWithToc(product.workflowMd).html : '';

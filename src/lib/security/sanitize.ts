@@ -80,11 +80,10 @@ export function renderMarkdownWithToc(markdown: string): { html: string; toc: To
     return `<h${level} id="${id}">${inner}</h${level}>`;
   });
 
-  // Add safe target/rel on external links
-  const safe = sanitizeHtml(withHeadingIds).replace(
-    /<a\s+href="(https?:\/\/[^"]+)"/gi,
-    '<a href="$1" target="_blank" rel="noopener noreferrer"',
-  );
+  // Add safe target/rel on external links and wrap Markdown tables for mobile horizontal scroll
+  const safe = sanitizeHtml(withHeadingIds)
+    .replace(/<a\s+href="(https?:\/\/[^"]+)"/gi, '<a href="$1" target="_blank" rel="noopener noreferrer"')
+    .replace(/<table>([\s\S]*?)<\/table>/gi, '<div class="prose-table-wrap"><table>$1</table></div>');
 
   return { html: safe, toc };
 }

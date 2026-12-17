@@ -6,6 +6,7 @@ import { mediaAssets, productCategories, productMedia, products, productTranslat
 import { recordAuditLog, requireAdminApi } from '@/lib/security/auth';
 import { createProductSnapshot, saveRevisionSnapshot } from '@/lib/cms/revisions';
 import { isSafeMediaUrl, resolveOrCreateMediaId, syncProductScreenshots } from '@/lib/cms/media';
+import publicApks from '@/generated/public-apks.json';
 
 const FaqItemSchema = z.object({ q: z.string().trim().min(1), a: z.string().trim().min(1) });
 const ScreenshotSchema = z.object({
@@ -105,7 +106,7 @@ export async function GET(req: Request) {
     };
   });
 
-  return NextResponse.json({ items, categories: cats, media: allMedia });
+  return NextResponse.json({ items, categories: cats, media: allMedia, publicApks });
 }
 
 export async function POST(req: Request) {

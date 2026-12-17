@@ -5,6 +5,7 @@
   "description": "Ansor Studio 2.0 — Multi-page Digital Technology Studio, Bilingual Catalog, Journal & Hybrid CMS on Cloudflare Workers + D1 + R2",
   "scripts": {
     "dev": "next dev --turbopack",
+    "prebuild": "node scripts/generate-apk-manifest.mjs",
     "build": "next build",
     "start": "next start",
     "cf:build": "opennextjs-cloudflare build",
