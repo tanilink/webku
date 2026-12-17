@@ -3,7 +3,7 @@
 import React, { useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { ChevronDown, Menu, Moon, Search, ShieldCheck, Sun, X } from 'lucide-react';
+import { ChevronDown, Menu, Moon, Search, Sun, X } from 'lucide-react';
 import { getDictionary, switchLangPath, type Lang } from '@/lib/i18n';
 
 function subscribeTheme(cb: () => void) {
@@ -184,11 +184,9 @@ export function SiteHeader({ lang }: { lang: Lang }) {
                   <strong>{dict.nav.about}</strong>
                   <span>{lang === 'id' ? 'Profil Mas Ansor — Kediri, Jawa Timur' : 'About Mas Ansor — Kediri, East Java'}</span>
                 </Link>
-                <Link href="/admin" className="mega-link">
-                  <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                    <ShieldCheck size={15} /> {dict.nav.admin}
-                  </strong>
-                  <span>{lang === 'id' ? 'Panel pengelola CMS & konten' : 'Protected CMS dashboard'}</span>
+                <Link href={`/${lang}/contact`} className="mega-link">
+                  <strong>{dict.nav.contact}</strong>
+                  <span>{lang === 'id' ? 'Konsultasi proyek & WhatsApp Studio' : 'Project inquiry & Studio WhatsApp'}</span>
                 </Link>
               </div>
             </div>
@@ -231,7 +229,6 @@ export function SiteHeader({ lang }: { lang: Lang }) {
             <Link href={`/${lang}/workflow`}>{dict.nav.workflow}</Link>
             <Link href={`/${lang}/stack`}>{dict.nav.stack}</Link>
             <Link href={`/${lang}/contact`}>{dict.nav.contact}</Link>
-            <Link href="/admin">{dict.nav.admin}</Link>
           </nav>
         )}
       </div>

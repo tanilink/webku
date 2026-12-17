@@ -2,15 +2,22 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { desc, eq } from 'drizzle-orm';
 import { getDb } from '@/db/client';
-import { authors, journalArticles, journalTranslations } from '@/db/schema';
+import { authors, contentTags, journalArticles, journalTranslations, mediaAssets, tags } from '@/db/schema';
 import { recordAuditLog, requireAdminApi } from '@/lib/security/auth';
 import { createArticleSnapshot, saveRevisionSnapshot } from '@/lib/cms/revisions';
+import { isSafeMediaUrl, resolveOrCreateMediaId } from '@/lib/cms/media';
+import { syncArticleTags } from '@/lib/cms/journal-tags';
 
 const ArticleUpsertSchema = z.object({
   slug: z.string().trim().min(2).max(100).regex(/^[a-z0-9-]+$/),
   category: z.enum(['technology', 'tutorials', 'engineering', 'umkm', 'stories', 'innovation', 'updates']),
   workflowState: z.enum(['draft', 'scheduled', 'published', 'archived']).default('draft'),
   audioEnabled: z.boolean().default(false),
+  coverMediaId: z.number().int().positive().nullable().optional(),
+  coverUrl: z.string().trim().nullable().optional(),
+  pdfUrl: z.string().trim().nullable().optional(),
+  epubUrl: z.string().trim().nullable().optional(),
+  tags: z.array(z.string().trim().min(1)).max(12).optional(),
   titleId: z.string().trim().min(2).max(180),
   excerptId: z.string().trim().min(2).max(400),
   bodyMdId: z.string().trim().min(5),
@@ -18,8 +25,10 @@ const ArticleUpsertSchema = z.object({
   excerptEn: z.string().trim().optional(),
   bodyMdEn: z.string().trim().optional(),
   readingMinutes: z.number().int().min(1).max(180).default(5),
-  seoTitleId: z.string().trim().optional(),
-  seoDescId: z.string().trim().optional(),
+  seoTitleId: z.string().trim().max(160).optional(),
+  seoDescId: z.string().trim().max(320).optional(),
+  seoTitleEn: z.string().trim().max(160).optional(),
+  seoDescEn: z.string().trim().max(320).optional(),
 });
 
 export async function GET(req: Request) {
@@ -28,16 +37,31 @@ export async function GET(req: Request) {
   if (!auth.ok) {
     return NextResponse.json({ error: { code: 'AUTH_ERROR', message: auth.error } }, { status: auth.status });
   }
-  const rows = await db.select().from(journalArticles).orderBy(desc(journalArticles.updatedAt)).all();
-  const trans = await db.select().from(journalTranslations).all();
+
+  const [rows, trans, allMedia, tagRows] = await Promise.all([
+    db.select().from(journalArticles).orderBy(desc(journalArticles.updatedAt)).all(),
+    db.select().from(journalTranslations).all(),
+    db.select({ id: mediaAssets.id, publicUrl: mediaAssets.publicUrl, altId: mediaAssets.altId, altEn: mediaAssets.altEn }).from(mediaAssets).all(),
+    db
+      .select({ entityType: contentTags.entityType, entityId: contentTags.entityId, slug: tags.slug })
+      .from(contentTags)
+      .innerJoin(tags, eq(contentTags.tagId, tags.id))
+      .all(),
+  ]);
+
+  const mediaMap = new Map(allMedia.map((m) => [m.id, m]));
+
   const items = rows.map((a) => ({
     ...a,
+    coverUrl: a.coverMediaId ? (mediaMap.get(a.coverMediaId)?.publicUrl ?? null) : null,
+    tags: tagRows.filter((tl) => tl.entityType === 'article' && tl.entityId === a.id).map((tl) => tl.slug),
     translations: {
       id: trans.find((t) => t.articleId === a.id && t.lang === 'id') ?? null,
       en: trans.find((t) => t.articleId === a.id && t.lang === 'en') ?? null,
     },
   }));
-  return NextResponse.json({ items });
+
+  return NextResponse.json({ items, media: allMedia });
 }
 
 export async function POST(req: Request) {
@@ -50,10 +74,39 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   const parsed = ArticleUpsertSchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json({ error: { code: 'VALIDATION_ERROR', details: parsed.error.flatten() } }, { status: 400 });
+    return NextResponse.json(
+      { error: { code: 'VALIDATION_ERROR', message: 'Data artikel belum valid.', details: parsed.error.flatten() } },
+      { status: 400 },
+    );
   }
+
   const d = parsed.data;
   const now = new Date().toISOString();
+
+  for (const docUrl of [d.pdfUrl, d.epubUrl]) {
+    if (docUrl && docUrl.trim() && !isSafeMediaUrl(docUrl)) {
+      return NextResponse.json(
+        { error: { code: 'VALIDATION_ERROR', message: 'URL lampiran PDF/EPUB harus diawali / atau https://' } },
+        { status: 400 },
+      );
+    }
+  }
+
+  let coverMediaId: number | null | undefined;
+  try {
+    coverMediaId = await resolveOrCreateMediaId(db, {
+      mediaId: d.coverMediaId,
+      url: d.coverUrl,
+      altText: `${d.titleId} — cover`,
+      altEn: `${d.titleEn || d.titleId} — cover`,
+      userId: auth.admin.userId,
+    });
+  } catch (err) {
+    return NextResponse.json(
+      { error: { code: 'VALIDATION_ERROR', message: (err as Error).message } },
+      { status: 400 },
+    );
+  }
 
   let author = await db.select().from(authors).get();
   if (!author) {
@@ -77,7 +130,10 @@ export async function POST(req: Request) {
       slug: d.slug,
       category: d.category,
       authorId: author.id,
+      coverMediaId: coverMediaId ?? null,
       audioEnabled: d.audioEnabled,
+      pdfUrl: d.pdfUrl?.trim() || null,
+      epubUrl: d.epubUrl?.trim() || null,
       workflowState: d.workflowState,
       publishedAt: d.workflowState === 'published' ? now : null,
       updatedAt: now,
@@ -86,7 +142,10 @@ export async function POST(req: Request) {
       target: journalArticles.slug,
       set: {
         category: d.category,
+        ...(coverMediaId !== undefined ? { coverMediaId } : {}),
         audioEnabled: d.audioEnabled,
+        ...(d.pdfUrl !== undefined ? { pdfUrl: d.pdfUrl?.trim() || null } : {}),
+        ...(d.epubUrl !== undefined ? { epubUrl: d.epubUrl?.trim() || null } : {}),
         workflowState: d.workflowState,
         publishedAt: d.workflowState === 'published' ? now : undefined,
         updatedAt: now,
@@ -94,12 +153,20 @@ export async function POST(req: Request) {
     });
 
   const artRow = await db.select().from(journalArticles).where(eq(journalArticles.slug, d.slug)).get();
-  if (!artRow) return NextResponse.json({ error: { code: 'INTERNAL_ERROR', message: 'Failed' } }, { status: 500 });
+  if (!artRow) {
+    return NextResponse.json({ error: { code: 'INTERNAL_ERROR', message: 'Failed saving article' } }, { status: 500 });
+  }
 
-  for (const [lang, title, excerpt, bodyMd] of [
-    ['id', d.titleId, d.excerptId, d.bodyMdId] as const,
-    ['en', d.titleEn || d.titleId, d.excerptEn || d.excerptId, d.bodyMdEn || d.bodyMdId] as const,
+  const enTitle = d.titleEn?.trim() || d.titleId;
+  const enExcerpt = d.excerptEn?.trim() || d.excerptId;
+  const enBody = d.bodyMdEn?.trim() || d.bodyMdId;
+
+  for (const [lang, title, excerpt, bodyMd, seoTitle, seoDesc] of [
+    ['id', d.titleId, d.excerptId, d.bodyMdId, d.seoTitleId, d.seoDescId] as const,
+    ['en', enTitle, enExcerpt, enBody, d.seoTitleEn, d.seoDescEn] as const,
   ]) {
+    const finalSeoTitle = seoTitle?.trim() || `${title} — Jurnal Ansor.studio`;
+    const finalSeoDesc = seoDesc?.trim() || excerpt;
     await db
       .insert(journalTranslations)
       .values({
@@ -109,14 +176,23 @@ export async function POST(req: Request) {
         excerpt,
         bodyMd,
         readingMinutes: d.readingMinutes,
-        seoTitle: (lang === 'id' ? d.seoTitleId : undefined) || `${title} — Jurnal Ansor.studio`,
-        seoDescription: (lang === 'id' ? d.seoDescId : undefined) || excerpt,
+        seoTitle: finalSeoTitle,
+        seoDescription: finalSeoDesc,
       })
       .onConflictDoUpdate({
         target: [journalTranslations.articleId, journalTranslations.lang],
-        set: { title, excerpt, bodyMd, readingMinutes: d.readingMinutes },
+        set: {
+          title,
+          excerpt,
+          bodyMd,
+          readingMinutes: d.readingMinutes,
+          seoTitle: finalSeoTitle,
+          seoDescription: finalSeoDesc,
+        },
       });
   }
+
+  await syncArticleTags(db, artRow.id, d.tags);
 
   const snap = await createArticleSnapshot(db, artRow.id);
   await saveRevisionSnapshot(db, {

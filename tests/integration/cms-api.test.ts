@@ -25,6 +25,8 @@ import { POST as postAdminMedia } from '@/app/api/v1/admin/media/route';
 import { POST as postAdminAppUpload } from '@/app/api/v1/admin/app-upload/route';
 import { GET as getMediaAsset } from '@/app/api/v1/media/[...key]/route';
 import { GET as getRevisions, POST as postRollback } from '@/app/api/v1/admin/revisions/route';
+import { GET as getAdminJournal, POST as postAdminJournal } from '@/app/api/v1/admin/journal/route';
+import { PATCH as patchAdminJournal, DELETE as deleteAdminJournal } from '@/app/api/v1/admin/journal/[id]/route';
 
 let tempDbPath = '';
 
@@ -349,5 +351,65 @@ describe('Admin Auth, MFA, RBAC, CMS CRUD & Revision Rollback', () => {
     const adminListJson = await adminListRes.json();
     expect(Array.isArray(adminListJson.publicApks)).toBe(true);
     expect(adminListJson.publicApks.some((a: { filename: string }) => a.filename === 'ScanbugPro311.apk')).toBe(true);
+
+    // 9. Journal CRUD + cover + tags integration
+    const artCreateRes = await postAdminJournal(
+      new Request('http://localhost/api/v1/admin/journal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', cookie },
+        body: JSON.stringify({
+          slug: 'integration-journal-test',
+          category: 'engineering',
+          workflowState: 'published',
+          audioEnabled: true,
+          coverUrl: uploadJson.media.publicUrl,
+          tags: ['cloudflare', 'journal-test'],
+          readingMinutes: 6,
+          titleId: 'Uji Integrasi Jurnal',
+          excerptId: 'Ringkasan uji integrasi jurnal.',
+          bodyMdId: '## Bagian Satu\nKonten uji jurnal lengkap.',
+          titleEn: 'Journal Integration Test',
+        }),
+      }),
+    );
+    expect(artCreateRes.status).toBe(201);
+    const { id: artId } = await artCreateRes.json();
+
+    const journalListRes = await getAdminJournal(
+      new Request('http://localhost/api/v1/admin/journal', { headers: { cookie } }),
+    );
+    expect(journalListRes.status).toBe(200);
+    const journalListJson = await journalListRes.json();
+    const createdArt = journalListJson.items.find((a: { id: number }) => a.id === artId);
+    expect(createdArt?.coverUrl).toBe(uploadJson.media.publicUrl);
+    expect(createdArt?.tags).toEqual(['cloudflare', 'journal-test']);
+
+    const pubArt = await getPublishedArticleBySlug('integration-journal-test', 'id');
+    expect(pubArt?.coverUrl).toBe(uploadJson.media.publicUrl);
+    expect(pubArt?.tags).toEqual(['cloudflare', 'journal-test']);
+
+    const artPatchRes = await patchAdminJournal(
+      new Request(`http://localhost/api/v1/admin/journal/${artId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', cookie },
+        body: JSON.stringify({
+          titleId: 'Uji Integrasi Jurnal v2',
+          tags: ['nextjs'],
+        }),
+      }),
+      { params: Promise.resolve({ id: String(artId) }) },
+    );
+    expect(artPatchRes.status).toBe(200);
+
+    const artDeleteRes = await deleteAdminJournal(
+      new Request(`http://localhost/api/v1/admin/journal/${artId}`, {
+        method: 'DELETE',
+        headers: { cookie },
+      }),
+      { params: Promise.resolve({ id: String(artId) }) },
+    );
+    expect(artDeleteRes.status).toBe(200);
+    const afterDeleteArt = await getPublishedArticleBySlug('integration-journal-test', 'id');
+    expect(afterDeleteArt).toBeNull();
   });
 });

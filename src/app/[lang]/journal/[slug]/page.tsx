@@ -105,6 +105,26 @@ export default async function JournalArticlePage({
           )}
         </header>
 
+        {article.coverUrl && (
+          <div
+            style={{
+              marginBottom: 24,
+              borderRadius: 'var(--radius-lg)',
+              overflow: 'hidden',
+              border: '1px solid var(--border-subtle)',
+              background: 'var(--bg-surface-2)',
+            }}
+          >
+            <img
+              src={article.coverUrl}
+              alt={article.title}
+              width={960}
+              height={540}
+              style={{ width: '100%', height: 'auto', maxHeight: 460, objectFit: 'cover', display: 'block' }}
+            />
+          </div>
+        )}
+
         {article.audioEnabled && <AudioNarrationBar targetSelector="#articleBody" />}
 
         <div style={{ display: 'grid', gridTemplateColumns: toc.length ? 'minmax(0, 1fr)' : '1fr', gap: 24 }}>

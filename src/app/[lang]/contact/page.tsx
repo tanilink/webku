@@ -44,9 +44,11 @@ export default async function ContactPage({
           </p>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 10 }}>
-            <div><strong>Email:</strong> <a href="mailto:hello@ansor.studio" style={{ color: 'var(--accent)' }}>hello@ansor.studio</a></div>
             <div><strong>WhatsApp:</strong> <a href="https://wa.me/6287859000779?text=Halo%20Mas%20Ansor" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)' }}>+62 878-5900-0779</a></div>
-            <div><strong>Lokasi:</strong> Kediri, Jawa Timur — Indonesia</div>
+            <div><strong>{lang === 'id' ? 'Lokasi' : 'Location'}:</strong> Kediri, Jawa Timur — Indonesia</div>
+            <div style={{ color: 'var(--forest-muted)', fontSize: '0.88rem' }}>
+              {lang === 'id' ? 'Atau kirimkan brief lengkap melalui formulir konsultasi di samping.' : 'Or submit your complete project brief via the form beside.'}
+            </div>
           </div>
         </div>
 

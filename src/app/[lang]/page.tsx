@@ -86,7 +86,7 @@ export default async function HomePage({ params }: { params: Promise<{ lang: Lan
               {lang === 'id' ? 'Satu Studio untuk Web, Android & Automasi' : 'One Studio for Web, Android & Automation'}
             </h2>
             <p style={{ color: 'var(--forest-muted)', fontSize: '0.9rem', marginBottom: 16 }}>
-              WhatsApp: +62 878-5900-0779 &bull; Email: hello@ansor.studio &bull; Kediri, Jawa Timur
+              WhatsApp: +62 878-5900-0779 &bull; Kediri, Jawa Timur — Indonesia
             </p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
               <Link href={`/${lang}/ecosystem`} className="btn btn-gold btn-sm">

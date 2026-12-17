@@ -16,6 +16,18 @@ import {
   SAMPLE_PRODUCT_FORM,
   type ProductFormState,
 } from '@/lib/cms/ai-product-template';
+import {
+  buildAiJournalJsonTemplate,
+  buildAiJournalPromptMarkdown,
+  EMPTY_JOURNAL_FORM,
+  JOURNAL_CATEGORIES,
+  JOURNAL_CATEGORY_LABELS,
+  journalFormToAiJson,
+  parseAiJournalImport,
+  parseTagsCsv,
+  SAMPLE_JOURNAL_FORM,
+  type JournalFormState,
+} from '@/lib/cms/ai-journal-template';
 
 interface AdminUserInfo {
   id: number;
@@ -116,15 +128,12 @@ export function AdminDashboardClient({
   const [showAiPaste, setShowAiPaste] = useState(false);
   const [aiPasteText, setAiPasteText] = useState('');
 
-  // New Article form
-  const [newArt, setNewArt] = useState({
-    slug: '',
-    category: 'engineering',
-    workflowState: 'draft',
-    titleId: '',
-    excerptId: '',
-    bodyMdId: '',
-  });
+  // Journal create / edit form
+  const [editingArticleId, setEditingArticleId] = useState<number | null>(null);
+  const [newArt, setNewArt] = useState<JournalFormState>(SAMPLE_JOURNAL_FORM);
+  const [uploadingJournalAsset, setUploadingJournalAsset] = useState<'cover' | 'pdf' | 'epub' | null>(null);
+  const [showJournalAiPaste, setShowJournalAiPaste] = useState(false);
+  const [journalAiPasteText, setJournalAiPasteText] = useState('');
 
   // New Redirect form
   const [newRedir, setNewRedir] = useState({ sourcePath: '', targetPath: '' });
@@ -149,7 +158,11 @@ export function AdminDashboardClient({
         if (res.ok) setServicesData((await res.json()).items || []);
       } else if (activeTab === 'journal') {
         const res = await fetch('/api/v1/admin/journal');
-        if (res.ok) setJournalData((await res.json()).items || []);
+        if (res.ok) {
+          const json = await res.json();
+          setJournalData(json.items || []);
+          if (json.media) setMediaOptions(json.media);
+        }
       } else if (activeTab === 'media') {
         const res = await fetch('/api/v1/admin/media');
         if (res.ok) setMediaData((await res.json()).items || []);
@@ -435,14 +448,20 @@ export function AdminDashboardClient({
     setStatusMsg('Mode tambah produk baru aktif dengan contoh template.');
   }
 
-  async function uploadImageAsset(kind: 'cover' | 'icon' | 'screenshot', rawFile: File, suffixLabel?: string) {
+  async function uploadImageAsset(
+    kind: 'cover' | 'icon' | 'screenshot',
+    rawFile: File,
+    suffixLabel?: string,
+    customTitles?: { id?: string; en?: string },
+  ) {
     const processed = await prepareProductImageFile(rawFile, kind);
     const formData = new FormData();
     formData.append('file', processed);
     formData.append('kind', kind === 'cover' ? 'covers' : kind === 'icon' ? 'icons' : 'screenshots');
-    const baseAlt = newProd.titleId || newProd.slug || 'produk';
+    const baseAlt = customTitles?.id || newProd.titleId || newProd.slug || 'produk';
+    const enAlt = customTitles?.en || newProd.titleEn || baseAlt;
     formData.append('altId', suffixLabel ? `${baseAlt} - ${suffixLabel}` : `${baseAlt} (${kind})`);
-    formData.append('altEn', suffixLabel ? `${newProd.titleEn || baseAlt} - ${suffixLabel}` : `${newProd.titleEn || baseAlt} (${kind})`);
+    formData.append('altEn', suffixLabel ? `${enAlt} - ${suffixLabel}` : `${enAlt} (${kind})`);
 
     const res = await fetch('/api/v1/admin/media', { method: 'POST', body: formData });
     const json = await res.json().catch(() => null);
@@ -599,20 +618,173 @@ export function AdminDashboardClient({
     }
   }
 
+  function handleStartEditArticle(a: any) {
+    const idT = a.translations?.id || {};
+    const enT = a.translations?.en || {};
+    setEditingArticleId(a.id);
+    setNewArt({
+      slug: a.slug || '',
+      category: JOURNAL_CATEGORIES.includes(a.category) ? a.category : 'engineering',
+      workflowState: a.workflowState || 'draft',
+      readingMinutes: Number(idT.readingMinutes || 5),
+      audioEnabled: Boolean(a.audioEnabled),
+      coverUrl: a.coverUrl || '',
+      pdfUrl: a.pdfUrl || '',
+      epubUrl: a.epubUrl || '',
+      tagsCsv: Array.isArray(a.tags) ? a.tags.join(', ') : '',
+      titleId: idT.title || '',
+      excerptId: idT.excerpt || '',
+      bodyMdId: idT.bodyMd || '',
+      seoTitleId: idT.seoTitle || '',
+      seoDescId: idT.seoDescription || '',
+      titleEn: enT.title || '',
+      excerptEn: enT.excerpt || '',
+      bodyMdEn: enT.bodyMd || '',
+      seoTitleEn: enT.seoTitle || '',
+      seoDescEn: enT.seoDescription || '',
+    });
+    setStatusMsg(`Mode Edit Jurnal aktif untuk "${idT.title || a.slug}".`);
+  }
+
+  function handleCancelEditArticle() {
+    setEditingArticleId(null);
+    setNewArt({ ...SAMPLE_JOURNAL_FORM });
+    setStatusMsg('Mode tambah artikel jurnal baru aktif dengan contoh template.');
+  }
+
+  async function handleDirectJournalCoverUpload(rawFile: File) {
+    setUploadingJournalAsset('cover');
+    setStatusMsg('Mengompres & mengunggah Cover Artikel Jurnal...');
+    try {
+      const uploaded = await uploadImageAsset('cover', rawFile, 'journal cover', {
+        id: newArt.titleId || newArt.slug || 'jurnal',
+        en: newArt.titleEn || newArt.titleId || newArt.slug || 'journal',
+      });
+      setNewArt((prev) => ({ ...prev, coverUrl: uploaded.url }));
+      setStatusMsg(`Cover artikel berhasil diunggah (${uploaded.kb} KB). Jangan lupa klik Simpan.`);
+    } catch (err) {
+      setStatusMsg((err as Error).message || 'Gagal mengunggah cover artikel.');
+    } finally {
+      setUploadingJournalAsset(null);
+    }
+  }
+
+  async function handleDirectJournalDocUpload(kind: 'pdf' | 'epub', file: File) {
+    setUploadingJournalAsset(kind);
+    setStatusMsg(`Mengunggah lampiran ${kind.toUpperCase()} "${file.name}"...`);
+    try {
+      const res = await fetch('/api/v1/admin/app-upload', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          'X-File-Name': encodeURIComponent(file.name),
+          'X-File-Mime': file.type || (kind === 'pdf' ? 'application/pdf' : 'application/epub+zip'),
+        },
+        body: file,
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.media?.publicUrl) {
+        setStatusMsg(json?.error?.message || `Gagal mengunggah file ${kind.toUpperCase()}.`);
+        return;
+      }
+      const uploadedUrl = String(json.media.publicUrl);
+      setNewArt((prev) => (kind === 'pdf' ? { ...prev, pdfUrl: uploadedUrl } : { ...prev, epubUrl: uploadedUrl }));
+      setMediaOptions((prev) => [{ id: json.media.id, publicUrl: uploadedUrl, altId: file.name }, ...prev]);
+      setStatusMsg(`Lampiran "${file.name}" (${json.sizeLabel}) berhasil diunggah. Klik Simpan Artikel.`);
+    } catch {
+      setStatusMsg(`Terjadi kesalahan jaringan saat mengunggah ${kind.toUpperCase()}.`);
+    } finally {
+      setUploadingJournalAsset(null);
+    }
+  }
+
+  function handleApplyJournalAiImport(rawText: string) {
+    const result = parseAiJournalImport(rawText, newArt);
+    if (!result.ok) {
+      setStatusMsg(result.error);
+      return;
+    }
+    setNewArt(result.form);
+    setShowJournalAiPaste(false);
+    setJournalAiPasteText('');
+    setStatusMsg(result.summary);
+  }
+
+  async function handleDeleteArticle(a: any) {
+    if (typeof window !== 'undefined' && !window.confirm(`Hapus artikel "${a.translations?.id?.title || a.slug}" secara permanen?`)) {
+      return;
+    }
+    const res = await fetch(`/api/v1/admin/journal/${a.id}`, { method: 'DELETE' });
+    if (res.ok) {
+      if (editingArticleId === a.id) {
+        setEditingArticleId(null);
+        setNewArt({ ...SAMPLE_JOURNAL_FORM });
+      }
+      setStatusMsg(`Artikel "${a.slug}" dihapus.`);
+      loadTabData('journal');
+    } else {
+      const json = await res.json().catch(() => null);
+      setStatusMsg(json?.error?.message || 'Gagal menghapus artikel');
+    }
+  }
+
+  async function handleToggleArticlePublish(a: any) {
+    const nextState = a.workflowState === 'published' ? 'draft' : 'published';
+    const res = await fetch(`/api/v1/admin/journal/${a.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ workflowState: nextState, revisionNote: `Changed state to ${nextState}` }),
+    });
+    if (res.ok) {
+      setStatusMsg(`Status artikel ${a.slug} diubah ke ${nextState}.`);
+      loadTabData('journal');
+    }
+  }
+
   async function handleCreateArticle(e: React.FormEvent) {
     e.preventDefault();
-    const res = await fetch('/api/v1/admin/journal', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(newArt),
-    });
+    const payload = {
+      slug: newArt.slug.trim(),
+      category: newArt.category,
+      workflowState: newArt.workflowState,
+      readingMinutes: Number(newArt.readingMinutes) || 5,
+      audioEnabled: Boolean(newArt.audioEnabled),
+      coverUrl: newArt.coverUrl.trim() || null,
+      pdfUrl: newArt.pdfUrl.trim() || null,
+      epubUrl: newArt.epubUrl.trim() || null,
+      tags: parseTagsCsv(newArt.tagsCsv),
+      titleId: newArt.titleId.trim(),
+      excerptId: newArt.excerptId.trim(),
+      bodyMdId: newArt.bodyMdId.trim(),
+      seoTitleId: newArt.seoTitleId.trim() || undefined,
+      seoDescId: newArt.seoDescId.trim() || undefined,
+      titleEn: newArt.titleEn.trim() || undefined,
+      excerptEn: newArt.excerptEn.trim() || undefined,
+      bodyMdEn: newArt.bodyMdEn.trim() || undefined,
+      seoTitleEn: newArt.seoTitleEn.trim() || undefined,
+      seoDescEn: newArt.seoDescEn.trim() || undefined,
+    };
+
+    const res = editingArticleId !== null
+      ? await fetch(`/api/v1/admin/journal/${editingArticleId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...payload, revisionNote: `Edited ${newArt.slug} via Admin CMS` }),
+        })
+      : await fetch('/api/v1/admin/journal', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+
     const json = await res.json();
     if (!res.ok) {
       setStatusMsg(json.error?.message || 'Gagal menyimpan artikel');
       return;
     }
-    setStatusMsg('Artikel berhasil disimpan.');
-    setNewArt({ ...newArt, slug: '', titleId: '', excerptId: '', bodyMdId: '' });
+    setStatusMsg(editingArticleId !== null ? `Perubahan artikel "${newArt.slug}" berhasil disimpan.` : `Artikel "${newArt.slug}" berhasil disimpan.`);
+    setEditingArticleId(null);
+    setNewArt({ ...EMPTY_JOURNAL_FORM });
     loadTabData('journal');
   }
 
@@ -1419,24 +1591,433 @@ export function AdminDashboardClient({
           <div className="surface-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <h2 style={{ fontSize: '1.2rem' }}>Artikel Jurnal ({journalData.length})</h2>
             {journalData.map((a) => (
-              <div key={a.id} style={{ padding: 12, borderRadius: 8, background: 'var(--bg-surface-2)' }}>
-                <strong>{a.translations?.id?.title || a.slug}</strong>
-                <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{a.category} &bull; {a.workflowState}</div>
+              <div
+                key={a.id}
+                data-article-slug={a.slug}
+                style={{
+                  padding: 12,
+                  borderRadius: 10,
+                  background: editingArticleId === a.id ? 'var(--accent-soft)' : 'var(--bg-surface-2)',
+                  border: editingArticleId === a.id ? '1px solid var(--accent-strong)' : '1px solid transparent',
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 10,
+                }}
+              >
+                <div style={{ minWidth: 0, flex: '1 1 200px' }}>
+                  <strong>{a.translations?.id?.title || a.slug}</strong>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                    /{a.slug} &bull; {JOURNAL_CATEGORY_LABELS[a.category as keyof typeof JOURNAL_CATEGORY_LABELS]?.id || a.category} &bull;{' '}
+                    <strong>{a.workflowState}</strong>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  <button type="button" onClick={() => handleStartEditArticle(a)} className="btn btn-gold btn-sm">
+                    Edit
+                  </button>
+                  <button type="button" onClick={() => handleToggleArticlePublish(a)} className="btn btn-secondary btn-sm">
+                    {a.workflowState === 'published' ? 'Set Draft' : 'Publish'}
+                  </button>
+                  {a.workflowState === 'published' && (
+                    <Link href={`/id/journal/${a.slug}`} target="_blank" className="btn btn-secondary btn-sm">
+                      Lihat
+                    </Link>
+                  )}
+                  <button type="button" onClick={() => handleDeleteArticle(a)} className="btn btn-danger btn-sm">
+                    Hapus
+                  </button>
+                </div>
               </div>
             ))}
           </div>
 
           <form onSubmit={handleCreateArticle} className="surface-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <h2 style={{ fontSize: '1.2rem' }}>Tulis / Update Artikel</h2>
-            <input className="form-control" placeholder="slug-artikel" required value={newArt.slug} onChange={(e) => setNewArt({ ...newArt, slug: e.target.value })} />
-            <input className="form-control" placeholder="Judul Artikel" required value={newArt.titleId} onChange={(e) => setNewArt({ ...newArt, titleId: e.target.value })} />
-            <input className="form-control" placeholder="Ringkasan (Excerpt)" required value={newArt.excerptId} onChange={(e) => setNewArt({ ...newArt, excerptId: e.target.value })} />
-            <select className="form-control" value={newArt.workflowState} onChange={(e) => setNewArt({ ...newArt, workflowState: e.target.value })}>
-              <option value="draft">Draft</option>
-              <option value="published">Published</option>
-            </select>
-            <textarea className="form-control" placeholder="Isi Markdown..." required value={newArt.bodyMdId} onChange={(e) => setNewArt({ ...newArt, bodyMdId: e.target.value })} />
-            <button type="submit" className="btn btn-gold btn-sm">Simpan Artikel</button>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+              <h2 style={{ fontSize: '1.2rem' }}>
+                {editingArticleId !== null ? `Edit Artikel: ${newArt.titleId || newArt.slug}` : 'Tulis / Posting Artikel Jurnal'}
+              </h2>
+              <div style={{ display: 'flex', gap: 6 }}>
+                {editingArticleId !== null ? (
+                  <button type="button" onClick={handleCancelEditArticle} className="btn btn-secondary btn-sm">
+                    Batal Edit
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setNewArt({ ...SAMPLE_JOURNAL_FORM })}
+                      className="btn btn-secondary btn-sm"
+                    >
+                      Isi Contoh
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNewArt({ ...EMPTY_JOURNAL_FORM })}
+                      className="btn btn-secondary btn-sm"
+                    >
+                      Kosongkan
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {/* AI Journal Template Download & Import Bar */}
+            <div
+              style={{
+                background: 'linear-gradient(135deg, var(--accent-soft) 0%, var(--bg-surface-2) 100%)',
+                border: '1px solid var(--accent-border)',
+                borderRadius: 10,
+                padding: 12,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: '0.84rem' }}>
+                <Sparkles size={15} color="var(--accent-strong)" />
+                Alur Cepat Postingan Jurnal dengan AI (Download Template &rarr; Upload Hasil AI)
+              </div>
+              <p style={{ fontSize: '0.76rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
+                1) Download <strong>Prompt AI (.md)</strong> atau <strong>Schema JSON</strong> &rarr; 2) Kirim ke AI bersama ide/draf tulisan Anda &rarr; 3) Upload file JSON/MD hasil AI ke sini (otomatis mengisi artikel ID/EN, tag &amp; SEO).
+              </p>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                <button
+                  type="button"
+                  onClick={() => triggerTextDownload('ansor-journal-ai-prompt.md', buildAiJournalPromptMarkdown(), 'text/markdown;charset=utf-8')}
+                  className="btn btn-secondary btn-sm"
+                >
+                  <Download size={13} /> Download Prompt AI (.md)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => triggerTextDownload('ansor-journal-schema.json', buildAiJournalJsonTemplate(), 'application/json;charset=utf-8')}
+                  className="btn btn-secondary btn-sm"
+                >
+                  <FileJson size={13} /> Download Schema (.json)
+                </button>
+                <label className="btn btn-gold btn-sm" style={{ cursor: 'pointer' }}>
+                  <Upload size={13} /> Upload Hasil AI (.json / .md)
+                  <input
+                    type="file"
+                    accept=".json,.md,.txt,application/json,text/markdown,text/plain"
+                    hidden
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      e.currentTarget.value = '';
+                      if (!f) return;
+                      const txt = await f.text();
+                      handleApplyJournalAiImport(txt);
+                    }}
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setShowJournalAiPaste((v) => !v)}
+                  className="btn btn-secondary btn-sm"
+                >
+                  {showJournalAiPaste ? 'Tutup Paste' : 'Paste Teks AI'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerTextDownload(
+                      `${newArt.slug || 'artikel'}-export.json`,
+                      JSON.stringify(journalFormToAiJson(newArt), null, 2),
+                      'application/json;charset=utf-8',
+                    )
+                  }
+                  className="btn btn-secondary btn-sm"
+                >
+                  Export JSON
+                </button>
+              </div>
+              {showJournalAiPaste && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
+                  <textarea
+                    className="form-control"
+                    rows={4}
+                    placeholder="Tempel blok JSON / output Markdown AI di sini..."
+                    value={journalAiPasteText}
+                    onChange={(e) => setJournalAiPasteText(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleApplyJournalAiImport(journalAiPasteText)}
+                    className="btn btn-forest btn-sm"
+                    style={{ alignSelf: 'flex-start' }}
+                  >
+                    Terapkan Output AI Jurnal ke Form
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.76rem', fontWeight: 700 }}>
+                Slug URL Artikel
+                <input
+                  className="form-control"
+                  placeholder="slug-artikel"
+                  required
+                  value={newArt.slug}
+                  onChange={(e) => setNewArt({ ...newArt, slug: e.target.value })}
+                />
+              </label>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.76rem', fontWeight: 700 }}>
+                Kategori Jurnal
+                <select
+                  className="form-control"
+                  value={newArt.category}
+                  onChange={(e) => setNewArt({ ...newArt, category: e.target.value as JournalFormState['category'] })}
+                >
+                  {JOURNAL_CATEGORIES.map((k) => (
+                    <option key={k} value={k}>
+                      {JOURNAL_CATEGORY_LABELS[k].id}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 120px', gap: 8 }}>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.76rem', fontWeight: 700 }}>
+                Tags (pisah koma)
+                <input
+                  className="form-control"
+                  placeholder="cloudflare, nextjs, tutorial"
+                  value={newArt.tagsCsv}
+                  onChange={(e) => setNewArt({ ...newArt, tagsCsv: e.target.value })}
+                />
+              </label>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.76rem', fontWeight: 700 }}>
+                Menit Baca
+                <input
+                  type="number"
+                  min={1}
+                  max={180}
+                  className="form-control"
+                  value={newArt.readingMinutes}
+                  onChange={(e) => setNewArt({ ...newArt, readingMinutes: Number(e.target.value) || 5 })}
+                />
+              </label>
+            </div>
+
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.76rem', fontWeight: 700 }}>
+              Judul Artikel (ID)
+              <input
+                className="form-control"
+                placeholder="Judul Artikel"
+                required
+                value={newArt.titleId}
+                onChange={(e) => setNewArt({ ...newArt, titleId: e.target.value })}
+              />
+            </label>
+
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.76rem', fontWeight: 700 }}>
+              Ringkasan / Excerpt (ID)
+              <textarea
+                className="form-control"
+                rows={2}
+                placeholder="Ringkasan singkat artikel..."
+                required
+                value={newArt.excerptId}
+                onChange={(e) => setNewArt({ ...newArt, excerptId: e.target.value })}
+              />
+            </label>
+
+            {/* Cover Visual Artikel */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 10, background: 'var(--bg-surface)', borderRadius: 8, border: '1px solid var(--border-subtle)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '0.8rem', fontWeight: 700 }}>Cover Artikel (16:9 / Banner)</span>
+                <label className="btn btn-forest btn-sm" style={{ cursor: uploadingJournalAsset === 'cover' ? 'wait' : 'pointer' }}>
+                  <Upload size={14} /> {uploadingJournalAsset === 'cover' ? 'Mengunggah...' : 'Upload Cover Artikel'}
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    hidden
+                    disabled={uploadingJournalAsset !== null}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.currentTarget.value = '';
+                      if (f) void handleDirectJournalCoverUpload(f);
+                    }}
+                  />
+                </label>
+              </div>
+              {newArt.coverUrl && (
+                <img
+                  src={newArt.coverUrl}
+                  alt="Preview Cover Artikel"
+                  style={{ width: '100%', maxHeight: 160, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border-subtle)' }}
+                />
+              )}
+              <select
+                className="form-control"
+                aria-label="Pilih Cover Artikel dari Media"
+                value={mediaOptions.some((m) => m.publicUrl === newArt.coverUrl) ? newArt.coverUrl : ''}
+                onChange={(e) => setNewArt({ ...newArt, coverUrl: e.target.value })}
+              >
+                <option value="">-- Pilih Cover dari Media Library --</option>
+                {mediaOptions.map((m) => (
+                  <option key={m.id} value={m.publicUrl}>
+                    {m.publicUrl}
+                  </option>
+                ))}
+              </select>
+              <input
+                className="form-control"
+                placeholder="Atau tempel URL Cover (/images/... atau /api/v1/media/...)"
+                value={newArt.coverUrl}
+                onChange={(e) => setNewArt({ ...newArt, coverUrl: e.target.value })}
+              />
+            </div>
+
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.76rem', fontWeight: 700 }}>
+              Isi Artikel Markdown (ID)
+              <textarea
+                className="form-control"
+                rows={8}
+                placeholder="Gunakan ## Subjudul untuk membuat Daftar Isi otomatis..."
+                required
+                value={newArt.bodyMdId}
+                onChange={(e) => setNewArt({ ...newArt, bodyMdId: e.target.value })}
+              />
+            </label>
+
+            <details style={{ background: 'var(--bg-surface-2)', padding: 10, borderRadius: 8 }}>
+              <summary style={{ cursor: 'pointer', fontWeight: 700, fontSize: '0.85rem' }}>
+                Lampiran PDF / EPUB &amp; Narasi Audio (Opsional)
+              </summary>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <input
+                    className="form-control"
+                    style={{ flex: 1, minWidth: 200 }}
+                    placeholder="URL File PDF (/api/v1/media/... atau https://...)"
+                    value={newArt.pdfUrl}
+                    onChange={(e) => setNewArt({ ...newArt, pdfUrl: e.target.value })}
+                  />
+                  <label className="btn btn-secondary btn-sm" style={{ cursor: uploadingJournalAsset === 'pdf' ? 'wait' : 'pointer' }}>
+                    <Upload size={13} /> {uploadingJournalAsset === 'pdf' ? 'Mengunggah...' : 'Upload PDF'}
+                    <input
+                      type="file"
+                      accept=".pdf,application/pdf"
+                      hidden
+                      disabled={uploadingJournalAsset !== null}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        e.currentTarget.value = '';
+                        if (f) void handleDirectJournalDocUpload('pdf', f);
+                      }}
+                    />
+                  </label>
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <input
+                    className="form-control"
+                    style={{ flex: 1, minWidth: 200 }}
+                    placeholder="URL File EPUB (/api/v1/media/... atau https://...)"
+                    value={newArt.epubUrl}
+                    onChange={(e) => setNewArt({ ...newArt, epubUrl: e.target.value })}
+                  />
+                  <label className="btn btn-secondary btn-sm" style={{ cursor: uploadingJournalAsset === 'epub' ? 'wait' : 'pointer' }}>
+                    <Upload size={13} /> {uploadingJournalAsset === 'epub' ? 'Mengunggah...' : 'Upload EPUB'}
+                    <input
+                      type="file"
+                      accept=".epub,application/epub+zip"
+                      hidden
+                      disabled={uploadingJournalAsset !== null}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        e.currentTarget.value = '';
+                        if (f) void handleDirectJournalDocUpload('epub', f);
+                      }}
+                    />
+                  </label>
+                </div>
+              </div>
+            </details>
+
+            <details style={{ background: 'var(--bg-surface-2)', padding: 10, borderRadius: 8 }}>
+              <summary style={{ cursor: 'pointer', fontWeight: 700, fontSize: '0.85rem' }}>
+                Terjemahan English &amp; Metadata SEO (Opsional)
+              </summary>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
+                <input
+                  className="form-control"
+                  placeholder="Title (EN)"
+                  value={newArt.titleEn}
+                  onChange={(e) => setNewArt({ ...newArt, titleEn: e.target.value })}
+                />
+                <textarea
+                  className="form-control"
+                  rows={2}
+                  placeholder="Excerpt (EN)"
+                  value={newArt.excerptEn}
+                  onChange={(e) => setNewArt({ ...newArt, excerptEn: e.target.value })}
+                />
+                <textarea
+                  className="form-control"
+                  rows={5}
+                  placeholder="Article Body Markdown (EN)..."
+                  value={newArt.bodyMdEn}
+                  onChange={(e) => setNewArt({ ...newArt, bodyMdEn: e.target.value })}
+                />
+                <input
+                  className="form-control"
+                  placeholder="SEO Title (ID)"
+                  value={newArt.seoTitleId}
+                  onChange={(e) => setNewArt({ ...newArt, seoTitleId: e.target.value })}
+                />
+                <input
+                  className="form-control"
+                  placeholder="SEO Description (ID)"
+                  value={newArt.seoDescId}
+                  onChange={(e) => setNewArt({ ...newArt, seoDescId: e.target.value })}
+                />
+                <input
+                  className="form-control"
+                  placeholder="SEO Title (EN)"
+                  value={newArt.seoTitleEn}
+                  onChange={(e) => setNewArt({ ...newArt, seoTitleEn: e.target.value })}
+                />
+                <input
+                  className="form-control"
+                  placeholder="SEO Description (EN)"
+                  value={newArt.seoDescEn}
+                  onChange={(e) => setNewArt({ ...newArt, seoDescEn: e.target.value })}
+                />
+              </div>
+            </details>
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.86rem', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={newArt.audioEnabled}
+                  onChange={(e) => setNewArt({ ...newArt, audioEnabled: e.target.checked })}
+                />
+                Aktifkan Narasi Audio
+              </label>
+              <select
+                className="form-control"
+                aria-label="Status Publikasi Artikel"
+                value={newArt.workflowState}
+                onChange={(e) => setNewArt({ ...newArt, workflowState: e.target.value })}
+                style={{ width: 'auto', minWidth: 160 }}
+              >
+                <option value="draft">Simpan sebagai Draft</option>
+                <option value="published">Langsung Publish</option>
+                <option value="archived">Arsip (Archived)</option>
+              </select>
+            </div>
+
+            <button type="submit" className="btn btn-gold btn-sm">
+              {editingArticleId !== null ? 'Simpan Perubahan Artikel' : 'Simpan Artikel'}
+            </button>
           </form>
         </div>
       )}

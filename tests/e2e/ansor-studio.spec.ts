@@ -21,6 +21,26 @@ test.describe('Ansor Studio 2.0 — Public & Bilingual User Journeys', () => {
     await expect(footer).not.toContainText('hello@ansor.studio');
     await expect(footer.getByRole('link', { name: 'GitHub' })).toHaveCount(0);
 
+    // Public pages, header mega menu & mobile drawer must never expose Admin CMS or hello@ansor.studio
+    await expect(page.locator('body')).not.toContainText('hello@ansor.studio');
+    await expect(page.locator('a[href="/admin"]')).toHaveCount(0);
+    const exploreBtn = page.getByRole('button', { name: /Eksplorasi Studio/i });
+    if (await exploreBtn.isVisible()) {
+      await exploreBtn.click();
+      const megaMenu = page.locator('#studioMegaMenu');
+      await expect(megaMenu).toBeVisible();
+      await expect(megaMenu).not.toContainText('Admin CMS');
+      await expect(megaMenu.locator('a[href="/admin"]')).toHaveCount(0);
+      await exploreBtn.click();
+    } else {
+      await page.getByRole('button', { name: /Open navigation menu/i }).click();
+      const drawer = page.locator('#mobileDrawer');
+      await expect(drawer).toBeVisible();
+      await expect(drawer).not.toContainText('Admin CMS');
+      await expect(drawer.locator('a[href="/admin"]')).toHaveCount(0);
+      await page.getByRole('button', { name: /Close navigation menu/i }).click();
+    }
+
     await page.getByRole('link', { name: /Produk/i }).first().click();
     await expect(page).toHaveURL(/\/id\/products/);
 
@@ -66,6 +86,7 @@ test.describe('Ansor Studio 2.0 — Public & Bilingual User Journeys', () => {
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
     await page.goto('/id/contact');
+    await expect(page.locator('body')).not.toContainText('hello@ansor.studio');
     await page.locator('#inqName').fill('Playwright E2E Client');
     await page.locator('#inqEmail').fill('e2e@example.com');
     await page.locator('#inqMessage').fill('Kami butuh bot WhatsApp PPOB dan aplikasi kasir UMKM.');
@@ -172,5 +193,34 @@ test.describe('Ansor Studio 2.0 — Admin CMS & Authorization E2E', () => {
     await expect(page.locator('.prose h2', { hasText: 'Ringkasan Produk' })).toHaveCount(0);
     const hasHorizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
     expect(hasHorizontalOverflow).toBe(false);
+
+    // Journal AI Template Paste + Publish + Render
+    const artSlug = `e2e-journal-${Date.now()}`;
+    await page.goto('/admin');
+    await page.getByRole('button', { name: 'Journal', exact: true }).click();
+    await expect(page.getByRole('button', { name: /Download Prompt AI/i })).toBeVisible();
+    await page.getByRole('button', { name: /Paste Teks AI/i }).click();
+    await page.locator('textarea[placeholder*="Tempel blok JSON"]').fill(
+      JSON.stringify({
+        slug: artSlug,
+        category: 'engineering',
+        workflowState: 'published',
+        readingMinutes: 4,
+        tags: ['e2e-tag'],
+        id: {
+          title: 'Artikel E2E Template AI',
+          excerpt: 'Ringkasan artikel hasil AI template.',
+          bodyMd: '## Bagian E2E\nKonten jurnal otomatis dari template AI.',
+        },
+      }),
+    );
+    await page.getByRole('button', { name: /Terapkan Output AI Jurnal ke Form/i }).click();
+    await page.getByRole('button', { name: 'Simpan Artikel' }).click();
+    await expect(page.locator(`[data-article-slug="${artSlug}"]`)).toBeVisible();
+
+    await page.goto(`/id/journal/${artSlug}`);
+    await expect(page.locator('h1')).toContainText('Artikel E2E Template AI');
+    await expect(page.locator('body')).toContainText('Konten jurnal otomatis dari template AI.');
+    await expect(page.locator('body')).toContainText('#e2e-tag');
   });
 });
