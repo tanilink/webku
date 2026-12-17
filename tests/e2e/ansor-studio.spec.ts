@@ -21,6 +21,13 @@ test.describe('Ansor Studio 2.0 — Public & Bilingual User Journeys', () => {
     await expect(footer).not.toContainText('hello@ansor.studio');
     await expect(footer.getByRole('link', { name: 'GitHub' })).toHaveCount(0);
 
+    const heroExploreLink = page.getByRole('link', { name: /Jelajahi \d+ Produk/i });
+    await expect(heroExploreLink).toBeVisible();
+    const heroText = (await heroExploreLink.textContent()) || '';
+    const heroCountMatch = heroText.match(/Jelajahi (\d+) Produk/i);
+    const liveProductCount = Number(heroCountMatch?.[1] ?? '0');
+    expect(liveProductCount).toBeGreaterThan(0);
+
     // Public pages, header mega menu & mobile drawer must never expose Admin CMS or hello@ansor.studio
     await expect(page.locator('body')).not.toContainText('hello@ansor.studio');
     await expect(page.locator('a[href="/admin"]')).toHaveCount(0);
@@ -29,6 +36,7 @@ test.describe('Ansor Studio 2.0 — Public & Bilingual User Journeys', () => {
       await exploreBtn.click();
       const megaMenu = page.locator('#studioMegaMenu');
       await expect(megaMenu).toBeVisible();
+      await expect(megaMenu).toContainText(`${liveProductCount} aplikasi Android, Web, POS & PPOB`);
       await expect(megaMenu).not.toContainText('Admin CMS');
       await expect(megaMenu.locator('a[href="/admin"]')).toHaveCount(0);
       await exploreBtn.click();
@@ -43,6 +51,7 @@ test.describe('Ansor Studio 2.0 — Public & Bilingual User Journeys', () => {
 
     await page.getByRole('link', { name: /Produk/i }).first().click();
     await expect(page).toHaveURL(/\/id\/products/);
+    await expect(page.locator('article.product-card')).toHaveCount(liveProductCount);
 
     await page.getByRole('link', { name: /Aplikasi Mobile/i }).click();
     await expect(page).toHaveURL(/\/id\/products\/category\/mobile-applications/);

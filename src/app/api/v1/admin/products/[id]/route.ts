@@ -6,6 +6,7 @@ import { products, productTranslations, redirects } from '@/db/schema';
 import { recordAuditLog, requireAdminApi } from '@/lib/security/auth';
 import { createProductSnapshot, saveRevisionSnapshot } from '@/lib/cms/revisions';
 import { isSafeMediaUrl, resolveOrCreateMediaId, syncProductScreenshots } from '@/lib/cms/media';
+import { revalidatePublicContent } from '@/lib/cms/revalidate';
 
 const FaqItemSchema = z.object({ q: z.string().trim().min(1), a: z.string().trim().min(1) });
 const ScreenshotSchema = z.object({
@@ -279,6 +280,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     ipHash: auth.ipHash,
   });
 
+  revalidatePublicContent();
   return NextResponse.json({ ok: true, versionNum });
 }
 
@@ -301,5 +303,6 @@ export async function DELETE(req: Request, context: { params: Promise<{ id: stri
     ipHash: auth.ipHash,
   });
 
+  revalidatePublicContent();
   return NextResponse.json({ ok: true });
 }

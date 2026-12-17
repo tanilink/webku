@@ -6,6 +6,7 @@ import { mediaAssets, productCategories, productMedia, products, productTranslat
 import { recordAuditLog, requireAdminApi } from '@/lib/security/auth';
 import { createProductSnapshot, saveRevisionSnapshot } from '@/lib/cms/revisions';
 import { isSafeMediaUrl, resolveOrCreateMediaId, syncProductScreenshots } from '@/lib/cms/media';
+import { revalidatePublicContent } from '@/lib/cms/revalidate';
 import publicApks from '@/generated/public-apks.json';
 
 const FaqItemSchema = z.object({ q: z.string().trim().min(1), a: z.string().trim().min(1) });
@@ -251,5 +252,6 @@ export async function POST(req: Request) {
     ipHash: auth.ipHash,
   });
 
+  revalidatePublicContent();
   return NextResponse.json({ ok: true, id: productId }, { status: 201 });
 }

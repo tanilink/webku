@@ -15,7 +15,7 @@ function getThemeSnapshot(): 'light' | 'dark' {
   return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
 }
 
-export function SiteHeader({ lang }: { lang: Lang }) {
+export function SiteHeader({ lang, productCount }: { lang: Lang; productCount?: number }) {
   const dict = getDictionary(lang);
   const pathname = usePathname() || `/${lang}`;
   const router = useRouter();
@@ -148,7 +148,15 @@ export function SiteHeader({ lang }: { lang: Lang }) {
                 <h4>{dict.nav.products} &amp; R&amp;D</h4>
                 <Link href={`/${lang}/products`} className="mega-link">
                   <strong>{dict.nav.products}</strong>
-                  <span>{lang === 'id' ? '12 aplikasi Android, Web, POS & PPOB' : '12 Android, Web, POS & PPOB apps'}</span>
+                  <span>
+                    {typeof productCount === 'number'
+                      ? lang === 'id'
+                        ? `${productCount} aplikasi Android, Web, POS & PPOB`
+                        : `${productCount} Android, Web, POS & PPOB apps`
+                      : lang === 'id'
+                        ? 'Aplikasi Android, Web, POS & PPOB'
+                        : 'Android, Web, POS & PPOB apps'}
+                  </span>
                 </Link>
                 <Link href={`/${lang}/ecosystem`} className="mega-link">
                   <strong>{dict.nav.ecosystem}</strong>

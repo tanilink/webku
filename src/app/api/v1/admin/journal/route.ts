@@ -7,6 +7,7 @@ import { recordAuditLog, requireAdminApi } from '@/lib/security/auth';
 import { createArticleSnapshot, saveRevisionSnapshot } from '@/lib/cms/revisions';
 import { isSafeMediaUrl, resolveOrCreateMediaId } from '@/lib/cms/media';
 import { syncArticleTags } from '@/lib/cms/journal-tags';
+import { revalidatePublicContent } from '@/lib/cms/revalidate';
 
 const ArticleUpsertSchema = z.object({
   slug: z.string().trim().min(2).max(100).regex(/^[a-z0-9-]+$/),
@@ -211,5 +212,6 @@ export async function POST(req: Request) {
     ipHash: auth.ipHash,
   });
 
+  revalidatePublicContent();
   return NextResponse.json({ ok: true, id: artRow.id }, { status: 201 });
 }

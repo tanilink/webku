@@ -7,6 +7,7 @@ import { recordAuditLog, requireAdminApi } from '@/lib/security/auth';
 import { createArticleSnapshot, saveRevisionSnapshot } from '@/lib/cms/revisions';
 import { isSafeMediaUrl, resolveOrCreateMediaId } from '@/lib/cms/media';
 import { syncArticleTags } from '@/lib/cms/journal-tags';
+import { revalidatePublicContent } from '@/lib/cms/revalidate';
 
 const UpdateArticleSchema = z.object({
   slug: z.string().trim().min(2).max(100).regex(/^[a-z0-9-]+$/).optional(),
@@ -221,6 +222,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     ipHash: auth.ipHash,
   });
 
+  revalidatePublicContent();
   return NextResponse.json({ ok: true, versionNum });
 }
 
@@ -256,5 +258,6 @@ export async function DELETE(req: Request, context: { params: Promise<{ id: stri
     ipHash: auth.ipHash,
   });
 
+  revalidatePublicContent();
   return NextResponse.json({ ok: true });
 }

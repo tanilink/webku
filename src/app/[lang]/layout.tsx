@@ -4,6 +4,9 @@ import { SiteHeader } from '@/components/layout/SiteHeader';
 import { SiteFooter } from '@/components/layout/SiteFooter';
 import { HtmlLangSync } from '@/components/layout/HtmlLangSync';
 import { isValidLang, type Lang } from '@/lib/i18n';
+import { getPublishedProducts } from '@/db/queries';
+
+export const dynamic = 'force-dynamic';
 
 export async function generateMetadata({
   params,
@@ -35,13 +38,15 @@ export default async function LangLayout({
     notFound();
   }
 
+  const publishedProducts = await getPublishedProducts(lang as Lang);
+
   return (
     <>
       <HtmlLangSync lang={lang as Lang} />
       <a className="skip-link" href="#main-content">
         {lang === 'id' ? 'Lewati ke konten utama' : 'Skip to main content'}
       </a>
-      <SiteHeader lang={lang as Lang} />
+      <SiteHeader lang={lang as Lang} productCount={publishedProducts.length} />
       <main id="main-content" className="main-content">
         {children}
       </main>
