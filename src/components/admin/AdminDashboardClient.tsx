@@ -2,7 +2,8 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowDown, ArrowUp, Download, FileJson, Image as ImageIcon, LogOut, ShieldCheck, Sparkles, Trash2, Upload } from 'lucide-react';
+import { ArrowDown, ArrowUp, Download, ExternalLink, FileJson, Image as ImageIcon, Link2, LogOut, ShieldCheck, Sparkles, Trash2, Upload } from 'lucide-react';
+import { convertCloudDownloadUrl } from '@/lib/cms/download-links';
 import {
   buildAiProductJsonTemplate,
   buildAiProductPromptMarkdown,
@@ -478,39 +479,64 @@ export function AdminDashboardClient({
     };
   }
 
+  async function uploadBinaryToAppEndpoint(file: File, fallbackMime: string) {
+    const res = await fetch('/api/v1/admin/app-upload', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'X-File-Name': encodeURIComponent(file.name),
+        'X-File-Mime': file.type || fallbackMime,
+      },
+      body: file,
+    });
+    const rawBody = await res.text();
+    let json: any = null;
+    try {
+      json = JSON.parse(rawBody);
+    } catch {
+      json = null;
+    }
+    if (!res.ok || !json?.media?.publicUrl) {
+      const fallbackMsg = `Gagal mengunggah (HTTP ${res.status}). Untuk APK > 15 MB, upload ke Google Drive lalu tempel link bagikan di kolom URL Download.`;
+      throw new Error(json?.error?.message || fallbackMsg);
+    }
+    const uploadedUrl = String(json.media.publicUrl);
+    const sizeLabel = String(json.sizeLabel || '');
+    setMediaOptions((prev) => [{ id: json.media.id, publicUrl: uploadedUrl, altId: file.name }, ...prev]);
+    return {
+      url: uploadedUrl,
+      sizeLabel,
+      storage: String(json.storage || 'server'),
+    };
+  }
+
   async function handleDirectAppBinaryUpload(file: File) {
     setUploadingAppBinary(true);
     setStatusMsg(`Mengunggah file aplikasi "${file.name}"...`);
     try {
-      const res = await fetch('/api/v1/admin/app-upload', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/octet-stream',
-          'X-File-Name': encodeURIComponent(file.name),
-          'X-File-Mime': file.type || 'application/octet-stream',
-        },
-        body: file,
-      });
-      const json = await res.json().catch(() => null);
-      if (!res.ok || !json?.media?.publicUrl) {
-        setStatusMsg(json?.error?.message || 'Gagal mengunggah file aplikasi.');
-        return;
-      }
-      const uploadedUrl = String(json.media.publicUrl);
-      const sizeLabel = String(json.sizeLabel || '');
+      const uploaded = await uploadBinaryToAppEndpoint(file, 'application/octet-stream');
       setNewProd((prev) => ({
         ...prev,
-        downloadUrl: uploadedUrl,
-        packageSize: sizeLabel || prev.packageSize,
+        downloadUrl: uploaded.url,
+        packageSize: uploaded.sizeLabel || prev.packageSize,
       }));
-      setMediaOptions((prev) => [{ id: json.media.id, publicUrl: uploadedUrl, altId: file.name }, ...prev]);
       setStatusMsg(
-        `File "${file.name}" (${sizeLabel}) berhasil diunggah via ${json.storage}! Link download & ukuran otomatis terisi. Klik Simpan agar tayang.`,
+        `File "${file.name}" (${uploaded.sizeLabel}) berhasil diunggah via ${uploaded.storage}! Link download & ukuran otomatis terisi. Klik Simpan agar tayang.`,
       );
-    } catch {
-      setStatusMsg('Terjadi kesalahan jaringan saat mengunggah file aplikasi.');
+    } catch (err) {
+      setStatusMsg((err as Error).message || 'Terjadi kesalahan saat mengunggah file aplikasi.');
     } finally {
       setUploadingAppBinary(false);
+    }
+  }
+
+  function handleProductDownloadUrlInput(rawValue: string, showMessage = false) {
+    const conv = convertCloudDownloadUrl(rawValue);
+    setNewProd((prev) => ({ ...prev, downloadUrl: conv.url }));
+    if (conv.converted) {
+      setStatusMsg(`Link ${conv.label} otomatis dikonversi ke Direct Download!${conv.hint ? ` ${conv.hint}` : ''}`);
+    } else if (showMessage && conv.url) {
+      setStatusMsg(`Provider terdeteksi: ${conv.label}.${conv.hint ? ` ${conv.hint}` : ''}`);
     }
   }
 
@@ -673,28 +699,26 @@ export function AdminDashboardClient({
     setUploadingJournalAsset(kind);
     setStatusMsg(`Mengunggah lampiran ${kind.toUpperCase()} "${file.name}"...`);
     try {
-      const res = await fetch('/api/v1/admin/app-upload', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/octet-stream',
-          'X-File-Name': encodeURIComponent(file.name),
-          'X-File-Mime': file.type || (kind === 'pdf' ? 'application/pdf' : 'application/epub+zip'),
-        },
-        body: file,
-      });
-      const json = await res.json().catch(() => null);
-      if (!res.ok || !json?.media?.publicUrl) {
-        setStatusMsg(json?.error?.message || `Gagal mengunggah file ${kind.toUpperCase()}.`);
-        return;
-      }
-      const uploadedUrl = String(json.media.publicUrl);
-      setNewArt((prev) => (kind === 'pdf' ? { ...prev, pdfUrl: uploadedUrl } : { ...prev, epubUrl: uploadedUrl }));
-      setMediaOptions((prev) => [{ id: json.media.id, publicUrl: uploadedUrl, altId: file.name }, ...prev]);
-      setStatusMsg(`Lampiran "${file.name}" (${json.sizeLabel}) berhasil diunggah. Klik Simpan Artikel.`);
-    } catch {
-      setStatusMsg(`Terjadi kesalahan jaringan saat mengunggah ${kind.toUpperCase()}.`);
+      const uploaded = await uploadBinaryToAppEndpoint(
+        file,
+        kind === 'pdf' ? 'application/pdf' : 'application/epub+zip',
+      );
+      setNewArt((prev) => (kind === 'pdf' ? { ...prev, pdfUrl: uploaded.url } : { ...prev, epubUrl: uploaded.url }));
+      setStatusMsg(`Lampiran "${file.name}" (${uploaded.sizeLabel}) berhasil diunggah. Klik Simpan Artikel.`);
+    } catch (err) {
+      setStatusMsg((err as Error).message || `Gagal mengunggah file ${kind.toUpperCase()}.`);
     } finally {
       setUploadingJournalAsset(null);
+    }
+  }
+
+  function handleJournalDocUrlInput(kind: 'pdf' | 'epub', rawValue: string, showMessage = false) {
+    const conv = convertCloudDownloadUrl(rawValue);
+    setNewArt((prev) => (kind === 'pdf' ? { ...prev, pdfUrl: conv.url } : { ...prev, epubUrl: conv.url }));
+    if (conv.converted) {
+      setStatusMsg(`Link ${kind.toUpperCase()} (${conv.label}) otomatis dikonversi ke Direct Download!`);
+    } else if (showMessage && conv.url) {
+      setStatusMsg(`Provider ${kind.toUpperCase()}: ${conv.label}.`);
     }
   }
 
@@ -1186,12 +1210,15 @@ export function AdminDashboardClient({
 
             <input className="form-control" placeholder="Tech stack (pisahkan koma: Kotlin, Next.js)" value={newProd.techStackCsv} onChange={(e) => setNewProd({ ...newProd, techStackCsv: e.target.value })} />
 
-            {/* Direct APK / App Binary Upload & Picker */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 10, background: 'var(--bg-surface-2)', borderRadius: 8, border: '1px solid var(--border-subtle)' }}>
+            {/* Direct Cloud Download Link Converter & APK Selector */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 12, background: 'var(--bg-surface-2)', borderRadius: 10, border: '1px solid var(--accent-border)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <span style={{ fontSize: '0.82rem', fontWeight: 700 }}>File Aplikasi / APK (Upload Langsung / Pilih APK)</span>
-                <label className="btn btn-gold btn-sm" style={{ cursor: uploadingAppBinary ? 'wait' : 'pointer' }}>
-                  <Upload size={14} /> {uploadingAppBinary ? 'Mengunggah APK...' : 'Upload APK / PDF / EPUB'}
+                <span style={{ fontSize: '0.82rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <Link2 size={14} color="var(--accent-strong)" />
+                  Link Download APK (Google Drive / Dropbox / GitHub / Upload &lt; 15 MB)
+                </span>
+                <label className="btn btn-secondary btn-sm" style={{ cursor: uploadingAppBinary ? 'wait' : 'pointer' }}>
+                  <Upload size={14} /> {uploadingAppBinary ? 'Mengunggah...' : 'Upload Langsung (< 15 MB)'}
                   <input
                     type="file"
                     accept=".apk,.pdf,.epub,application/vnd.android.package-archive,application/pdf,application/epub+zip"
@@ -1205,10 +1232,43 @@ export function AdminDashboardClient({
                   />
                 </label>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
+                <strong>Cara Termudah (Google Drive — Gratis &amp; Tanpa Batas Ukuran):</strong> Upload APK ke Google Drive &rarr; klik <em>Bagikan (Siapa saja yang memiliki link)</em> &rarr; tempel link di kolom di bawah, otomatis jadi link <strong>Direct Download</strong> untuk pembaca!
+              </p>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                <input
+                  className="form-control"
+                  style={{ flex: 1, minWidth: 220 }}
+                  placeholder="Tempel link Google Drive / Dropbox / GitHub / URL APK..."
+                  value={newProd.downloadUrl}
+                  onChange={(e) => handleProductDownloadUrlInput(e.target.value)}
+                />
+                <button
+                  type="button"
+                  onClick={() => handleProductDownloadUrlInput(newProd.downloadUrl, true)}
+                  className="btn btn-gold btn-sm"
+                >
+                  Konversi Link
+                </button>
+                {newProd.downloadUrl && (
+                  <a
+                    href={newProd.downloadUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn btn-forest btn-sm"
+                  >
+                    <ExternalLink size={13} /> Tes Link
+                  </a>
+                )}
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '0.73rem', color: 'var(--accent-strong)', fontWeight: 600 }}>
+                  Status: {convertCloudDownloadUrl(newProd.downloadUrl).label}
+                </span>
                 <select
                   className="form-control"
                   aria-label="Pilih APK dari Server"
+                  style={{ width: 'auto', minWidth: 210, fontSize: '0.78rem' }}
                   value={publicApks.some((a) => a.url === newProd.downloadUrl) ? newProd.downloadUrl : ''}
                   onChange={(e) => {
                     const url = e.target.value;
@@ -1221,14 +1281,13 @@ export function AdminDashboardClient({
                     }));
                   }}
                 >
-                  <option value="">-- Pilih File APK di /public/apk --</option>
+                  <option value="">-- Atau pilih APK di /public/apk --</option>
                   {publicApks.map((apk) => (
                     <option key={apk.url} value={apk.url}>
                       {apk.filename} ({apk.sizeLabel})
                     </option>
                   ))}
                 </select>
-                <input className="form-control" placeholder="URL Download APK/PDF (opsional)" value={newProd.downloadUrl} onChange={(e) => setNewProd({ ...newProd, downloadUrl: e.target.value })} />
               </div>
             </div>
 
@@ -1896,10 +1955,17 @@ export function AdminDashboardClient({
                   <input
                     className="form-control"
                     style={{ flex: 1, minWidth: 200 }}
-                    placeholder="URL File PDF (/api/v1/media/... atau https://...)"
+                    placeholder="URL File PDF (Google Drive / Dropbox / /api/v1/media/...)"
                     value={newArt.pdfUrl}
-                    onChange={(e) => setNewArt({ ...newArt, pdfUrl: e.target.value })}
+                    onChange={(e) => handleJournalDocUrlInput('pdf', e.target.value)}
                   />
+                  <button
+                    type="button"
+                    onClick={() => handleJournalDocUrlInput('pdf', newArt.pdfUrl, true)}
+                    className="btn btn-gold btn-sm"
+                  >
+                    Konversi Link
+                  </button>
                   <label className="btn btn-secondary btn-sm" style={{ cursor: uploadingJournalAsset === 'pdf' ? 'wait' : 'pointer' }}>
                     <Upload size={13} /> {uploadingJournalAsset === 'pdf' ? 'Mengunggah...' : 'Upload PDF'}
                     <input
@@ -1919,10 +1985,17 @@ export function AdminDashboardClient({
                   <input
                     className="form-control"
                     style={{ flex: 1, minWidth: 200 }}
-                    placeholder="URL File EPUB (/api/v1/media/... atau https://...)"
+                    placeholder="URL File EPUB (Google Drive / Dropbox / /api/v1/media/...)"
                     value={newArt.epubUrl}
-                    onChange={(e) => setNewArt({ ...newArt, epubUrl: e.target.value })}
+                    onChange={(e) => handleJournalDocUrlInput('epub', e.target.value)}
                   />
+                  <button
+                    type="button"
+                    onClick={() => handleJournalDocUrlInput('epub', newArt.epubUrl, true)}
+                    className="btn btn-gold btn-sm"
+                  >
+                    Konversi Link
+                  </button>
                   <label className="btn btn-secondary btn-sm" style={{ cursor: uploadingJournalAsset === 'epub' ? 'wait' : 'pointer' }}>
                     <Upload size={13} /> {uploadingJournalAsset === 'epub' ? 'Mengunggah...' : 'Upload EPUB'}
                     <input

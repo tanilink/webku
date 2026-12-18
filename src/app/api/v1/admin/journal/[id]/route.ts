@@ -8,6 +8,7 @@ import { createArticleSnapshot, saveRevisionSnapshot } from '@/lib/cms/revisions
 import { isSafeMediaUrl, resolveOrCreateMediaId } from '@/lib/cms/media';
 import { syncArticleTags } from '@/lib/cms/journal-tags';
 import { revalidatePublicContent } from '@/lib/cms/revalidate';
+import { convertCloudDownloadUrl } from '@/lib/cms/download-links';
 
 const UpdateArticleSchema = z.object({
   slug: z.string().trim().min(2).max(100).regex(/^[a-z0-9-]+$/).optional(),
@@ -116,6 +117,11 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     }
   }
 
+  const normalizedPdfUrl =
+    d.pdfUrl === undefined ? undefined : d.pdfUrl?.trim() ? convertCloudDownloadUrl(d.pdfUrl).url : null;
+  const normalizedEpubUrl =
+    d.epubUrl === undefined ? undefined : d.epubUrl?.trim() ? convertCloudDownloadUrl(d.epubUrl).url : null;
+
   await db
     .update(journalArticles)
     .set({
@@ -124,8 +130,8 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
       ...(d.workflowState !== undefined ? { workflowState: d.workflowState } : {}),
       ...(d.audioEnabled !== undefined ? { audioEnabled: d.audioEnabled } : {}),
       ...(nextCoverMediaId !== undefined ? { coverMediaId: nextCoverMediaId } : {}),
-      ...(d.pdfUrl !== undefined ? { pdfUrl: d.pdfUrl?.trim() || null } : {}),
-      ...(d.epubUrl !== undefined ? { epubUrl: d.epubUrl?.trim() || null } : {}),
+      ...(normalizedPdfUrl !== undefined ? { pdfUrl: normalizedPdfUrl } : {}),
+      ...(normalizedEpubUrl !== undefined ? { epubUrl: normalizedEpubUrl } : {}),
       ...(d.workflowState === 'published' && !existing.publishedAt ? { publishedAt: now } : {}),
       updatedAt: now,
     })

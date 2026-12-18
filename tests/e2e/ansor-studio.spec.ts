@@ -145,8 +145,12 @@ test.describe('Ansor Studio 2.0 — Admin CMS & Authorization E2E', () => {
     await row.getByRole('button', { name: 'Publish' }).click();
     await expect(page.getByRole('status')).toContainText(/published/i);
 
-    // Verify APK catalog picker lists ScanbugPro311.apk and edit via AI Paste Import
+    // Verify Google Drive Smart Direct-Link converter & APK catalog picker
     await row.getByRole('button', { name: 'Edit' }).click();
+    const dlInput = page.locator('input[placeholder*="Tempel link Google Drive"]');
+    await dlInput.fill('https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz/view?usp=sharing');
+    await expect(dlInput).toHaveValue('https://drive.usercontent.google.com/download?id=1AbCdEfGhIjKlMnOpQrStUvWxYz&export=download&confirm=t');
+    await expect(page.locator('body')).toContainText('Google Drive (Direct Download)');
     await expect(page.locator('select[aria-label="Pilih APK dari Server"] option', { hasText: 'ScanbugPro311.apk' })).toHaveCount(1);
     await page.getByRole('button', { name: 'Paste Teks AI' }).click();
     await page

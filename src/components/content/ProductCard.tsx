@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { ArrowRight, Download, ExternalLink } from 'lucide-react';
 import type { PublicProductSummary } from '@/db/queries';
 import { getDictionary, type Lang } from '@/lib/i18n';
+import { sanitizeUrl } from '@/lib/security/sanitize';
 
 export function ProductCard({ product, lang }: { product: PublicProductSummary; lang: Lang }) {
   const dict = getDictionary(lang);
@@ -86,7 +87,13 @@ export function ProductCard({ product, lang }: { product: PublicProductSummary; 
           }}
         >
           {product.downloadUrl ? (
-            <a href={product.downloadUrl} download className="btn btn-secondary btn-sm">
+            <a
+              href={sanitizeUrl(product.downloadUrl)}
+              download={!product.downloadUrl.startsWith('http')}
+              target={product.downloadUrl.startsWith('http') ? '_blank' : undefined}
+              rel={product.downloadUrl.startsWith('http') ? 'noopener noreferrer' : undefined}
+              className="btn btn-secondary btn-sm"
+            >
               <Download size={14} /> {dict.common.download}
             </a>
           ) : product.externalUrl ? (

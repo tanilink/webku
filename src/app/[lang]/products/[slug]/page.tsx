@@ -154,7 +154,13 @@ export default async function ProductDetailPage({
 
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 4 }}>
               {product.downloadUrl && (
-                <a href={product.downloadUrl} download className="btn btn-gold">
+                <a
+                  href={sanitizeUrl(product.downloadUrl)}
+                  download={!product.downloadUrl.startsWith('http')}
+                  target={product.downloadUrl.startsWith('http') ? '_blank' : undefined}
+                  rel={product.downloadUrl.startsWith('http') ? 'noopener noreferrer' : undefined}
+                  className="btn btn-gold"
+                >
                   <Download size={16} /> {dict.common.download} ({product.packageSize || 'File'})
                 </a>
               )}

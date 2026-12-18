@@ -94,6 +94,23 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: { code: 'AUTH_ERROR', message: auth.error } }, { status: auth.status });
   }
 
+  const r2 = await getR2Bucket();
+  const isCloudflareWorker = Boolean((globalThis as Record<symbol, unknown>)[CLOUDFLARE_CONTEXT_SYMBOL]);
+  const contentLength = Number(req.headers.get('content-length') || '0');
+  const WORKER_SAFE_BINARY_BYTES = 15 * 1024 * 1024;
+  if (isCloudflareWorker && !r2 && Number.isFinite(contentLength) && contentLength > WORKER_SAFE_BINARY_BYTES) {
+    return NextResponse.json(
+      {
+        error: {
+          code: 'WORKER_PAYLOAD_LIMIT',
+          message:
+            'Ukuran file melebihi batas aman memori Cloudflare Worker (15 MB) karena R2 belum aktif. Upload APK ke Google Drive lalu tempel link bagikan di kolom URL Download (otomatis terkonversi ke Direct Download).',
+        },
+      },
+      { status: 413 },
+    );
+  }
+
   let fileName = '';
   let claimedMime = 'application/octet-stream';
   let arrayBuffer: ArrayBuffer;
@@ -119,6 +136,18 @@ export async function POST(req: Request) {
   }
 
   const bytes = new Uint8Array(arrayBuffer);
+  if (isCloudflareWorker && !r2 && bytes.byteLength > WORKER_SAFE_BINARY_BYTES) {
+    return NextResponse.json(
+      {
+        error: {
+          code: 'WORKER_PAYLOAD_LIMIT',
+          message:
+            'Ukuran file melebihi batas aman memori Cloudflare Worker (15 MB). Gunakan Google Drive / Dropbox lalu tempel link bagikannya di kolom URL Download.',
+        },
+      },
+      { status: 413 },
+    );
+  }
   const validation = validateUploadFile(fileName, claimedMime, bytes);
   if (!validation.ok) {
     return NextResponse.json({ error: { code: 'INVALID_FILE', message: validation.error } }, { status: 400 });
@@ -130,7 +159,6 @@ export async function POST(req: Request) {
   let publicUrl = `/api/v1/media/${key}`;
   let storageBackend = 'local';
 
-  const r2 = await getR2Bucket();
   if (r2) {
     await r2.put(key, arrayBuffer, {
       httpMetadata: { contentType: validation.rule.mime },

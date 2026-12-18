@@ -8,6 +8,7 @@ import { createArticleSnapshot, saveRevisionSnapshot } from '@/lib/cms/revisions
 import { isSafeMediaUrl, resolveOrCreateMediaId } from '@/lib/cms/media';
 import { syncArticleTags } from '@/lib/cms/journal-tags';
 import { revalidatePublicContent } from '@/lib/cms/revalidate';
+import { convertCloudDownloadUrl } from '@/lib/cms/download-links';
 
 const ArticleUpsertSchema = z.object({
   slug: z.string().trim().min(2).max(100).regex(/^[a-z0-9-]+$/),
@@ -125,6 +126,9 @@ export async function POST(req: Request) {
     author = ins[0];
   }
 
+  const normalizedPdfUrl = d.pdfUrl?.trim() ? convertCloudDownloadUrl(d.pdfUrl).url : null;
+  const normalizedEpubUrl = d.epubUrl?.trim() ? convertCloudDownloadUrl(d.epubUrl).url : null;
+
   await db
     .insert(journalArticles)
     .values({
@@ -133,8 +137,8 @@ export async function POST(req: Request) {
       authorId: author.id,
       coverMediaId: coverMediaId ?? null,
       audioEnabled: d.audioEnabled,
-      pdfUrl: d.pdfUrl?.trim() || null,
-      epubUrl: d.epubUrl?.trim() || null,
+      pdfUrl: normalizedPdfUrl,
+      epubUrl: normalizedEpubUrl,
       workflowState: d.workflowState,
       publishedAt: d.workflowState === 'published' ? now : null,
       updatedAt: now,
@@ -145,8 +149,8 @@ export async function POST(req: Request) {
         category: d.category,
         ...(coverMediaId !== undefined ? { coverMediaId } : {}),
         audioEnabled: d.audioEnabled,
-        ...(d.pdfUrl !== undefined ? { pdfUrl: d.pdfUrl?.trim() || null } : {}),
-        ...(d.epubUrl !== undefined ? { epubUrl: d.epubUrl?.trim() || null } : {}),
+        ...(d.pdfUrl !== undefined ? { pdfUrl: normalizedPdfUrl } : {}),
+        ...(d.epubUrl !== undefined ? { epubUrl: normalizedEpubUrl } : {}),
         workflowState: d.workflowState,
         publishedAt: d.workflowState === 'published' ? now : undefined,
         updatedAt: now,

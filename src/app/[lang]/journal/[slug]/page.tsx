@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import { Download, Share2 } from 'lucide-react';
 import { getPublishedArticleBySlug, getPublishedArticles } from '@/db/queries';
 import { formatMetadataTitle, getDictionary, type Lang } from '@/lib/i18n';
-import { renderMarkdownWithToc } from '@/lib/security/sanitize';
+import { renderMarkdownWithToc, sanitizeUrl } from '@/lib/security/sanitize';
 import { Breadcrumb } from '@/components/layout/Breadcrumb';
 import { ReadingProgress } from '@/components/content/ReadingProgress';
 import { AudioNarrationBar } from '@/components/content/AudioNarrationBar';
@@ -92,12 +92,24 @@ export default async function JournalArticlePage({
           {(article.pdfUrl || article.epubUrl) && (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 16 }}>
               {article.pdfUrl && (
-                <a href={article.pdfUrl} download className="btn btn-forest btn-sm">
+                <a
+                  href={sanitizeUrl(article.pdfUrl)}
+                  download={!article.pdfUrl.startsWith('http')}
+                  target={article.pdfUrl.startsWith('http') ? '_blank' : undefined}
+                  rel={article.pdfUrl.startsWith('http') ? 'noopener noreferrer' : undefined}
+                  className="btn btn-forest btn-sm"
+                >
                   <Download size={14} /> Unduh PDF
                 </a>
               )}
               {article.epubUrl && (
-                <a href={article.epubUrl} download className="btn btn-gold btn-sm">
+                <a
+                  href={sanitizeUrl(article.epubUrl)}
+                  download={!article.epubUrl.startsWith('http')}
+                  target={article.epubUrl.startsWith('http') ? '_blank' : undefined}
+                  rel={article.epubUrl.startsWith('http') ? 'noopener noreferrer' : undefined}
+                  className="btn btn-gold btn-sm"
+                >
                   <Download size={14} /> Unduh EPUB
                 </a>
               )}

@@ -7,6 +7,7 @@ import { recordAuditLog, requireAdminApi } from '@/lib/security/auth';
 import { createProductSnapshot, saveRevisionSnapshot } from '@/lib/cms/revisions';
 import { isSafeMediaUrl, resolveOrCreateMediaId, syncProductScreenshots } from '@/lib/cms/media';
 import { revalidatePublicContent } from '@/lib/cms/revalidate';
+import { convertCloudDownloadUrl } from '@/lib/cms/download-links';
 import publicApks from '@/generated/public-apks.json';
 
 const FaqItemSchema = z.object({ q: z.string().trim().min(1), a: z.string().trim().min(1) });
@@ -163,6 +164,8 @@ export async function POST(req: Request) {
       ? JSON.stringify({ model: 'custom', labelId: d.pricingLabelId || d.pricingLabelEn, labelEn: d.pricingLabelEn || d.pricingLabelId })
       : null;
 
+  const normalizedDownloadUrl = d.downloadUrl ? convertCloudDownloadUrl(d.downloadUrl).url || null : null;
+
   const now = new Date().toISOString();
   const inserted = await db
     .insert(products)
@@ -176,7 +179,7 @@ export async function POST(req: Request) {
       packageSize: d.packageSize,
       pricingJson,
       techStackJson: JSON.stringify(d.techStack),
-      downloadUrl: d.downloadUrl ?? null,
+      downloadUrl: normalizedDownloadUrl,
       externalUrl: d.externalUrl ?? null,
       repoUrl: d.repoUrl ?? null,
       coverMediaId: coverMediaId ?? null,

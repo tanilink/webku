@@ -7,6 +7,7 @@ import { recordAuditLog, requireAdminApi } from '@/lib/security/auth';
 import { createProductSnapshot, saveRevisionSnapshot } from '@/lib/cms/revisions';
 import { isSafeMediaUrl, resolveOrCreateMediaId, syncProductScreenshots } from '@/lib/cms/media';
 import { revalidatePublicContent } from '@/lib/cms/revalidate';
+import { convertCloudDownloadUrl } from '@/lib/cms/download-links';
 
 const FaqItemSchema = z.object({ q: z.string().trim().min(1), a: z.string().trim().min(1) });
 const ScreenshotSchema = z.object({
@@ -159,6 +160,13 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
         : null
       : undefined;
 
+  const normalizedDownloadUrl =
+    d.downloadUrl === undefined
+      ? undefined
+      : d.downloadUrl
+        ? convertCloudDownloadUrl(d.downloadUrl).url || null
+        : null;
+
   await db
     .update(products)
     .set({
@@ -177,7 +185,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
       ...(d.packageSize !== undefined ? { packageSize: d.packageSize } : {}),
       ...(nextPricingJson !== undefined ? { pricingJson: nextPricingJson } : {}),
       ...(d.techStack !== undefined ? { techStackJson: JSON.stringify(d.techStack) } : {}),
-      ...(d.downloadUrl !== undefined ? { downloadUrl: d.downloadUrl } : {}),
+      ...(normalizedDownloadUrl !== undefined ? { downloadUrl: normalizedDownloadUrl } : {}),
       ...(d.externalUrl !== undefined ? { externalUrl: d.externalUrl } : {}),
       ...(d.repoUrl !== undefined ? { repoUrl: d.repoUrl } : {}),
       ...(nextCoverId !== undefined ? { coverMediaId: nextCoverId } : {}),
