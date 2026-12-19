@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowDown, ArrowUp, Download, ExternalLink, FileJson, Image as ImageIcon, Link2, LogOut, ShieldCheck, Sparkles, Trash2, Upload } from 'lucide-react';
 import { convertCloudDownloadUrl } from '@/lib/cms/download-links';
+import { formatServicePrice } from '@/lib/cms/service-pricing';
 import {
   buildAiProductJsonTemplate,
   buildAiProductPromptMarkdown,
@@ -1636,10 +1637,32 @@ export function AdminDashboardClient({
 
       {tab === 'services' && (
         <div className="surface-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <h2 style={{ fontSize: '1.2rem' }}>Layanan ({servicesData.length})</h2>
+          <h2 style={{ fontSize: '1.2rem' }}>Layanan Studio ({servicesData.length})</h2>
           {servicesData.map((s) => (
-            <div key={s.id} style={{ padding: 12, borderRadius: 8, background: 'var(--bg-surface-2)' }}>
-              <strong>{s.translations?.id?.title || s.slug}</strong> — {s.workflowState}
+            <div
+              key={s.id}
+              style={{
+                padding: 12,
+                borderRadius: 10,
+                background: 'var(--bg-surface-2)',
+                display: 'flex',
+                flexWrap: 'wrap',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 10,
+              }}
+            >
+              <div>
+                <strong>{s.translations?.id?.title || s.slug}</strong>
+                <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                  /{s.slug} &bull; {formatServicePrice(s.pricingJson, 'id')} &bull; {s.workflowState}
+                </div>
+              </div>
+              {s.workflowState === 'published' && (
+                <Link href={`/id/services/${s.slug}`} target="_blank" className="btn btn-secondary btn-sm">
+                  Lihat Halaman
+                </Link>
+              )}
             </div>
           ))}
         </div>

@@ -5,6 +5,7 @@ import { getDb } from '@/db/client';
 import { services, serviceTranslations } from '@/db/schema';
 import { recordAuditLog, requireAdminApi } from '@/lib/security/auth';
 import { createServiceSnapshot, saveRevisionSnapshot } from '@/lib/cms/revisions';
+import { revalidatePublicContent } from '@/lib/cms/revalidate';
 
 const ServiceSchema = z.object({
   id: z.number().int().positive().optional(),
@@ -95,5 +96,6 @@ export async function POST(req: Request) {
   await saveRevisionSnapshot(db, { entityType: 'service', entityId: row.id, snapshot: snap, authorId: auth.admin.userId, note: 'Saved via Admin CMS' });
   await recordAuditLog(db, { actorUserId: auth.admin.userId, action: 'UPSERT_SERVICE', entityType: 'service', entityId: row.id, ipHash: auth.ipHash });
 
+  revalidatePublicContent();
   return NextResponse.json({ ok: true, id: row.id }, { status: 201 });
 }

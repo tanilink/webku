@@ -380,6 +380,31 @@ export default async function ProductDetailPage({
             )}
           </section>
 
+          <section
+            className="product-side-card"
+            style={{
+              background: 'linear-gradient(135deg, var(--accent-soft) 0%, var(--bg-surface) 100%)',
+              borderColor: 'var(--accent-border)',
+            }}
+          >
+            <h2 className="product-side-title" style={{ fontSize: '0.96rem' }}>
+              {lang === 'id' ? 'Butuh Versi Brand Usaha Anda?' : 'Need a Custom-Branded Version?'}
+            </h2>
+            <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', lineHeight: 1.55, marginBottom: 12 }}>
+              {lang === 'id'
+                ? 'Versi publik ini gratis digunakan. Jika butuh logo usaha sendiri, server pribadi, atau integrasi WhatsApp/QRIS khusus, lihat layanan studio kami.'
+                : 'This public release is free to use. Looking for custom branding, a private server, or tailored WhatsApp/QRIS integration?'}
+            </p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              <Link href={`/${lang}/services/whitelabel-umkm-desa`} className="btn btn-gold btn-sm">
+                {lang === 'id' ? 'Layanan Kustomisasi' : 'Custom Service'}
+              </Link>
+              <Link href={`/${lang}/contact?service=${encodeURIComponent(`Kustomisasi ${product.title}`)}`} className="btn btn-secondary btn-sm">
+                {lang === 'id' ? 'Konsultasi' : 'Inquire'}
+              </Link>
+            </div>
+          </section>
+
           {docsHtml && (
             <section className="product-side-card">
               <h2 className="product-side-title">

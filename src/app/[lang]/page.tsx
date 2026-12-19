@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { ArrowRight, Check, ChevronDown, Code2, Cpu, Layers, Shield, Smartphone, Terminal } from 'lucide-react';
 import { getPublishedArticles, getPublishedProducts, getPublishedServices } from '@/db/queries';
 import type { Lang } from '@/lib/i18n';
+import { formatServicePrice, parseServicePricing } from '@/lib/cms/service-pricing';
 import { HeroPortraitInteractive } from '@/components/content/HeroPortraitInteractive';
 import { ProductCard } from '@/components/content/ProductCard';
 import { InquiryForm } from '@/components/content/InquiryForm';
@@ -17,6 +18,7 @@ export default async function HomePage({ params }: { params: Promise<{ lang: Lan
   ]);
 
   const featuredProducts = products.filter((p) => p.isFeatured).slice(0, 6);
+  const featuredServices = (services.filter((s) => s.isFeatured).length > 0 ? services.filter((s) => s.isFeatured) : services).slice(0, 3);
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -191,17 +193,15 @@ export default async function HomePage({ params }: { params: Promise<{ lang: Lan
             </h2>
           </div>
           <Link href={`/${lang}/services`} className="btn btn-secondary btn-sm">
-            {lang === 'id' ? 'Detail Semua Layanan' : 'All Services'}
+            {lang === 'id' ? `Semua Layanan (${services.length})` : `All Services (${services.length})`}
           </Link>
         </div>
 
         <div className="grid-3">
-          {services.map((s, idx) => {
-            const pricing = s.pricing as { minIdr?: number; maxIdr?: number; labelId?: string; labelEn?: string; popular?: boolean } | null;
+          {featuredServices.map((s, idx) => {
+            const pricing = parseServicePricing(s.pricing);
             const isPopular = Boolean(pricing?.popular || idx === 0);
-            const priceText = pricing?.minIdr
-              ? `Rp ${(pricing.minIdr / 1000).toLocaleString('id-ID')}rb – ${(pricing.maxIdr! / 1_000_000).toLocaleString('id-ID')}jt`
-              : (lang === 'en' ? pricing?.labelEn : pricing?.labelId) || (lang === 'id' ? 'Sesuai Kebutuhan' : 'Custom Quote');
+            const priceText = formatServicePrice(pricing, lang);
 
             return (
               <article

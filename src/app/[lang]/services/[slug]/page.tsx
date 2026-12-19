@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { Check, ChevronDown } from 'lucide-react';
 import { getPublishedProducts, getPublishedServiceBySlug } from '@/db/queries';
 import { formatMetadataTitle, getDictionary, type Lang } from '@/lib/i18n';
+import { formatServicePrice, parseServicePricing } from '@/lib/cms/service-pricing';
 import { Breadcrumb } from '@/components/layout/Breadcrumb';
 import { ProductCard } from '@/components/content/ProductCard';
 
@@ -44,12 +45,15 @@ export default async function ServiceDetailPage({
 
   if (!service) notFound();
 
-  const pricing = service.pricing as { minIdr?: number; maxIdr?: number; labelId?: string; labelEn?: string } | null;
-  const priceText = pricing?.minIdr
-    ? `Rp ${pricing.minIdr.toLocaleString('id-ID')} – Rp ${pricing.maxIdr?.toLocaleString('id-ID')}`
-    : (lang === 'en' ? pricing?.labelEn : pricing?.labelId) || (lang === 'id' ? 'Estimasi Fleksibel' : 'Custom Quote');
+  const pricing = parseServicePricing(service.pricing);
+  const priceText = formatServicePrice(pricing, lang);
+  const scopeLabel = lang === 'en' ? pricing?.scopeBadgeEn : pricing?.scopeBadgeId;
 
-  const verifiedExamples = products.filter((p) => p.isFeatured).slice(0, 3);
+  const relatedSlugs = pricing?.relatedProductSlugs ?? [];
+  const matchedRelated = relatedSlugs
+    .map((relSlug) => products.find((p) => p.slug === relSlug))
+    .filter((p): p is NonNullable<typeof p> => Boolean(p));
+  const verifiedExamples = matchedRelated.length > 0 ? matchedRelated : products.filter((p) => p.isFeatured).slice(0, 3);
 
   return (
     <div className="container">
@@ -63,11 +67,16 @@ export default async function ServiceDetailPage({
 
       <section className="forest-panel section-block" style={{ marginBottom: 28 }}>
         <span className="badge badge-gold" style={{ marginBottom: 12 }}>
-          {service.categorySlug.toUpperCase()}
+          {(scopeLabel || service.categorySlug).toUpperCase()}
         </span>
         <h1 style={{ fontSize: 'clamp(1.8rem, 4vw, 2.8rem)', marginBottom: 12 }}>{service.title}</h1>
-        <p style={{ color: 'var(--forest-muted)', maxWidth: '64ch', fontSize: '1.04rem', marginBottom: 18 }}>
+        <p style={{ color: 'var(--forest-muted)', maxWidth: '64ch', fontSize: '1.04rem', marginBottom: 14 }}>
           {service.summary}
+        </p>
+        <p style={{ color: 'var(--forest-muted)', fontSize: '0.84rem', maxWidth: '64ch', marginBottom: 18, opacity: 0.9 }}>
+          {lang === 'id'
+            ? 'Catatan: Aplikasi showcase publik kami tetap gratis di halaman Produk. Layanan ini mencakup jasa setup khusus, branding bisnis Anda sendiri, atau integrasi ke server & API pribadi.'
+            : 'Note: Our public showcase apps remain free on the Products catalog. This service covers custom setup, your own white-label branding, and private server/API integrations.'}
         </p>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
           <span className="badge" style={{ fontSize: '0.9rem', padding: '8px 16px' }}>

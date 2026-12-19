@@ -57,7 +57,7 @@ afterAll(() => {
 });
 
 describe('Database Seed & Public Queries Integration', () => {
-  it('seeds all 7 categories, 12 products, 3 services, and 4 journal articles', async () => {
+  it('seeds all 7 categories, 12 products, 6 services (3 featured), and 4 journal articles', async () => {
     const [cats, prodsId, prodsEn, servs, layarRetak] = await Promise.all([
       getCategories(),
       getPublishedProducts('id'),
@@ -69,7 +69,8 @@ describe('Database Seed & Public Queries Integration', () => {
     expect(cats).toHaveLength(7);
     expect(prodsId).toHaveLength(12);
     expect(prodsEn).toHaveLength(12);
-    expect(servs).toHaveLength(3);
+    expect(servs).toHaveLength(6);
+    expect(servs.filter((s) => s.isFeatured)).toHaveLength(3);
     expect(layarRetak?.audioEnabled).toBe(true);
     expect(layarRetak?.pdfUrl).toBe('/novel/layar-retak.pdf');
     expect(layarRetak?.epubUrl).toBe('/novel/layar-retak.epub');

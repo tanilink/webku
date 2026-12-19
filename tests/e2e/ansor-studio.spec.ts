@@ -61,18 +61,27 @@ test.describe('Ansor Studio 2.0 — Public & Bilingual User Journeys', () => {
     await expect(page).toHaveURL(/\/id\/products\/markaz-laundry/);
     await expect(page.locator('h1')).toContainText('Markaz Laundry');
 
-    // Journey 5: Refresh standalone product detail URL
+    // Journey 5: Refresh standalone product detail URL & polite custom-branding CTA
     await page.reload();
     await expect(page.locator('h1')).toContainText('Markaz Laundry');
     await expect(page.locator('a[href="/apk/Markaz%20Laundry.apk"]')).toBeVisible();
+    await expect(page.locator('body')).toContainText('Butuh Versi Brand Usaha Anda?');
   });
 
   test('6-10: Services, Detail, Journal, Search & Article Detail with Audio Reader', async ({ page }) => {
     await page.goto('/id/services');
     await expect(page.locator('h1')).toContainText(/Layanan/i);
+    await expect(page.locator('body')).toContainText('Mulai Rp 350rb');
+    await expect(page.locator('body')).toContainText('Mulai Rp 1,5jt');
 
-    await page.getByRole('link', { name: /Lihat Detail/i }).first().click();
+    await page.getByRole('link', { name: /Kustomisasi & White-Label UMKM|Lihat Detail/i }).first().click();
     await expect(page).toHaveURL(/\/id\/services\//);
+
+    await page.goto('/id/services/whitelabel-umkm-desa');
+    await expect(page.locator('h1')).toContainText('Kustomisasi & White-Label UMKM / Desa');
+    await expect(page.locator('body')).toContainText('Smart HPP');
+    await expect(page.locator('body')).toContainText('Markaz Laundry');
+    await expect(page.locator('body')).toContainText('Desa Kebonrejo');
 
     await page.goto('/id/journal');
     await page.locator('#journalSearch').fill('Layar Retak');

@@ -285,6 +285,7 @@ export async function seedDatabase(options?: { quiet?: boolean }): Promise<void>
       .onConflictDoUpdate({
         target: services.slug,
         set: {
+          categorySlug: s.categorySlug,
           pricingJson: s.pricingJson,
           isFeatured: s.isFeatured,
           sortOrder: s.sortOrder,
