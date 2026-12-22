@@ -847,8 +847,23 @@ export function AdminDashboardClient({
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...newRedir, statusCode: 301 }),
     });
+    const json = await res.json().catch(() => null);
     if (res.ok) {
+      setStatusMsg(`Redirect "${newRedir.sourcePath}" -> "${newRedir.targetPath}" disimpan.`);
       setNewRedir({ sourcePath: '', targetPath: '' });
+      loadTabData('seo');
+    } else {
+      setStatusMsg(json?.error?.message || 'Gagal menyimpan redirect 301.');
+    }
+  }
+
+  async function handleDeleteRedirect(rd: any) {
+    if (typeof window !== 'undefined' && !window.confirm(`Hapus aturan redirect "${rd.sourcePath}" -> "${rd.targetPath}"?`)) {
+      return;
+    }
+    const res = await fetch(`/api/v1/admin/seo?id=${rd.id}`, { method: 'DELETE' });
+    if (res.ok) {
+      setStatusMsg(`Redirect "${rd.sourcePath}" dihapus.`);
       loadTabData('seo');
     }
   }
@@ -860,6 +875,17 @@ export function AdminDashboardClient({
       body: JSON.stringify({ id, status }),
     });
     if (res.ok) loadTabData('inquiries');
+  }
+
+  async function handleDeleteInquiry(inq: any) {
+    if (typeof window !== 'undefined' && !window.confirm(`Hapus permintaan masuk dari "${inq.name}"?`)) {
+      return;
+    }
+    const res = await fetch(`/api/v1/admin/inquiries?id=${inq.id}`, { method: 'DELETE' });
+    if (res.ok) {
+      setStatusMsg(`Permintaan dari "${inq.name}" dihapus.`);
+      loadTabData('inquiries');
+    }
   }
 
   async function handleSetupMfa() {
@@ -2158,10 +2184,32 @@ export function AdminDashboardClient({
       {tab === 'seo' && (
         <div className="grid-2" style={{ alignItems: 'start' }}>
           <div className="surface-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <h2 style={{ fontSize: '1.2rem' }}>Active 301 Redirects</h2>
+            <h2 style={{ fontSize: '1.2rem' }}>Active 301 Redirects ({redirectsData.length})</h2>
             {redirectsData.map((rd) => (
-              <div key={rd.id} style={{ padding: 8, background: 'var(--bg-surface-2)', borderRadius: 8, fontSize: '0.84rem' }}>
-                <code>{rd.sourcePath}</code> &rarr; <code>{rd.targetPath}</code> ({rd.statusCode})
+              <div
+                key={rd.id}
+                style={{
+                  padding: '8px 10px',
+                  background: 'var(--bg-surface-2)',
+                  borderRadius: 8,
+                  fontSize: '0.84rem',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 8,
+                }}
+              >
+                <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+                  <code>{rd.sourcePath}</code> &rarr; <code>{rd.targetPath}</code> ({rd.statusCode})
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteRedirect(rd)}
+                  className="btn btn-danger btn-sm"
+                  aria-label={`Hapus redirect ${rd.sourcePath}`}
+                >
+                  <Trash2 size={13} /> Hapus
+                </button>
               </div>
             ))}
           </div>
@@ -2177,19 +2225,67 @@ export function AdminDashboardClient({
       {tab === 'inquiries' && (
         <div className="surface-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <h2 style={{ fontSize: '1.2rem' }}>Permintaan Masuk ({inquiriesData.length})</h2>
-          {inquiriesData.map((inq) => (
-            <div key={inq.id} style={{ padding: 12, borderRadius: 10, background: 'var(--bg-surface-2)', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-              <div>
-                <strong>{inq.name}</strong> ({inq.email}) &bull; {inq.serviceType}
-                <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>{inq.message}</p>
+          {inquiriesData.length === 0 && (
+            <p style={{ fontSize: '0.86rem', color: 'var(--text-muted)' }}>Belum ada permintaan masuk.</p>
+          )}
+          {inquiriesData.map((inq) => {
+            const waDigits = String(inq.phone || '').replace(/[^0-9]/g, '');
+            const waNumber = waDigits.startsWith('0') ? `62${waDigits.slice(1)}` : waDigits;
+            return (
+              <div
+                key={inq.id}
+                data-inquiry-id={inq.id}
+                style={{
+                  padding: 12,
+                  borderRadius: 10,
+                  background: 'var(--bg-surface-2)',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'flex-start',
+                  flexWrap: 'wrap',
+                  gap: 12,
+                }}
+              >
+                <div style={{ flex: '1 1 280px', minWidth: 0 }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 10px' }}>
+                    <strong>{inq.name}</strong>
+                    <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>({inq.email})</span>
+                    {waNumber && (
+                      <a
+                        href={`https://wa.me/${waNumber}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="tech-tag"
+                      >
+                        WA: {inq.phone}
+                      </a>
+                    )}
+                  </div>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--accent-strong)', fontWeight: 600, marginTop: 4 }}>
+                    {inq.serviceType}
+                    {inq.budgetTier ? ` • Budget: ${inq.budgetTier}` : ''}
+                    {inq.createdAt ? ` • ${String(inq.createdAt).slice(0, 10)}` : ''}
+                  </div>
+                  <p style={{ fontSize: '0.86rem', color: 'var(--text-primary)', marginTop: 6, whiteSpace: 'pre-wrap' }}>{inq.message}</p>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <select className="form-control" style={{ width: 'auto' }} value={inq.status} onChange={(e) => handleUpdateInquiry(inq.id, e.target.value)}>
+                    <option value="new">New</option>
+                    <option value="contacted">Contacted</option>
+                    <option value="archived">Archived</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteInquiry(inq)}
+                    className="btn btn-danger btn-sm"
+                    aria-label={`Hapus permintaan ${inq.name}`}
+                  >
+                    <Trash2 size={13} /> Hapus
+                  </button>
+                </div>
               </div>
-              <select className="form-control" style={{ width: 'auto' }} value={inq.status} onChange={(e) => handleUpdateInquiry(inq.id, e.target.value)}>
-                <option value="new">New</option>
-                <option value="contacted">Contacted</option>
-                <option value="archived">Archived</option>
-              </select>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 

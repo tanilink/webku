@@ -27,6 +27,8 @@ import { GET as getMediaAsset } from '@/app/api/v1/media/[...key]/route';
 import { GET as getRevisions, POST as postRollback } from '@/app/api/v1/admin/revisions/route';
 import { GET as getAdminJournal, POST as postAdminJournal } from '@/app/api/v1/admin/journal/route';
 import { PATCH as patchAdminJournal, DELETE as deleteAdminJournal } from '@/app/api/v1/admin/journal/[id]/route';
+import { GET as getAdminSeo, POST as postAdminSeo, DELETE as deleteAdminSeo } from '@/app/api/v1/admin/seo/route';
+import { GET as getAdminInquiries, DELETE as deleteAdminInquiry } from '@/app/api/v1/admin/inquiries/route';
 
 let tempDbPath = '';
 
@@ -412,5 +414,57 @@ describe('Admin Auth, MFA, RBAC, CMS CRUD & Revision Rollback', () => {
     expect(artDeleteRes.status).toBe(200);
     const afterDeleteArt = await getPublishedArticleBySlug('integration-journal-test', 'id');
     expect(afterDeleteArt).toBeNull();
+
+    // 10. SEO 301 loop guard + delete & Inquiries delete
+    const selfLoopRes = await postAdminSeo(
+      new Request('http://localhost/api/v1/admin/seo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', cookie },
+        body: JSON.stringify({ sourcePath: '/same-path', targetPath: '/same-path', statusCode: 301 }),
+      }),
+    );
+    expect(selfLoopRes.status).toBe(400);
+
+    await postAdminSeo(
+      new Request('http://localhost/api/v1/admin/seo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', cookie },
+        body: JSON.stringify({ sourcePath: '/path-a', targetPath: '/path-b', statusCode: 301 }),
+      }),
+    );
+    await postAdminSeo(
+      new Request('http://localhost/api/v1/admin/seo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', cookie },
+        body: JSON.stringify({ sourcePath: '/path-b', targetPath: '/path-a', statusCode: 301 }),
+      }),
+    );
+    const seoListRes = await getAdminSeo(new Request('http://localhost/api/v1/admin/seo', { headers: { cookie } }));
+    const seoListJson = await seoListRes.json();
+    const pathARedir = seoListJson.redirects.find((r: { sourcePath: string }) => r.sourcePath === '/path-a');
+    const pathBRedir = seoListJson.redirects.find((r: { sourcePath: string }) => r.sourcePath === '/path-b');
+    expect(pathARedir).toBeUndefined();
+    expect(pathBRedir?.targetPath).toBe('/path-a');
+
+    if (pathBRedir) {
+      const delRedirRes = await deleteAdminSeo(
+        new Request(`http://localhost/api/v1/admin/seo?id=${pathBRedir.id}`, { method: 'DELETE', headers: { cookie } }),
+      );
+      expect(delRedirRes.status).toBe(200);
+    }
+
+    const inqListRes = await getAdminInquiries(
+      new Request('http://localhost/api/v1/admin/inquiries', { headers: { cookie } }),
+    );
+    const inqListJson = await inqListRes.json();
+    if (inqListJson.items?.[0]) {
+      const delInqRes = await deleteAdminInquiry(
+        new Request(`http://localhost/api/v1/admin/inquiries?id=${inqListJson.items[0].id}`, {
+          method: 'DELETE',
+          headers: { cookie },
+        }),
+      );
+      expect(delInqRes.status).toBe(200);
+    }
   });
 });

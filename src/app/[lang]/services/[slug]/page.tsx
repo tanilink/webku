@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { maybeApplyDynamicRedirect } from '@/lib/cms/redirects';
 import { Check, ChevronDown } from 'lucide-react';
 import { getPublishedProducts, getPublishedServiceBySlug } from '@/db/queries';
 import { formatMetadataTitle, getDictionary, type Lang } from '@/lib/i18n';
@@ -43,7 +44,10 @@ export default async function ServiceDetailPage({
     getPublishedProducts(lang),
   ]);
 
-  if (!service) notFound();
+  if (!service) {
+    await maybeApplyDynamicRedirect(`/${lang}/services/${slug}`);
+    notFound();
+  }
 
   const pricing = parseServicePricing(service.pricing);
   const priceText = formatServicePrice(pricing, lang);

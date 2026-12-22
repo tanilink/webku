@@ -1,10 +1,12 @@
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { SiteHeader } from '@/components/layout/SiteHeader';
 import { SiteFooter } from '@/components/layout/SiteFooter';
 import { HtmlLangSync } from '@/components/layout/HtmlLangSync';
 import { isValidLang, type Lang } from '@/lib/i18n';
 import { getPublishedProducts } from '@/db/queries';
+import { maybeApplyDynamicRedirect } from '@/lib/cms/redirects';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,6 +37,9 @@ export default async function LangLayout({
 }) {
   const { lang } = await params;
   if (!isValidLang(lang)) {
+    const hdrs = await headers();
+    const pathname = hdrs.get('x-ansor-pathname') || `/${lang}`;
+    await maybeApplyDynamicRedirect(pathname);
     notFound();
   }
 

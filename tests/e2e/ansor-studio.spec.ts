@@ -198,15 +198,22 @@ test.describe('Ansor Studio 2.0 — Admin CMS & Authorization E2E', () => {
     await page.getByRole('button', { name: 'Revisions' }).click();
     await expect(page.locator('h2')).toContainText(/Riwayat Revisi/i);
 
-    // Check SEO tab & add 301
+    // Check SEO tab, add 301 & delete button visible, plus live DB redirect execution!
     await page.getByRole('button', { name: 'SEO & 301' }).click();
     await page.locator('input[placeholder="/old-path"]').fill(`/legacy-${slug}`);
     await page.locator('input[placeholder="/id/new-path"]').fill(`/id/products/${slug}`);
     await page.getByRole('button', { name: /Simpan Redirect/i }).click();
-    await expect(page.locator(`text=/legacy-${slug}`)).toBeVisible();
+    await expect(page.locator('code', { hasText: `/legacy-${slug}` })).toBeVisible();
+    await expect(page.getByRole('button', { name: `Hapus redirect /legacy-${slug}` })).toBeVisible();
 
-    // Verify edited product + wide table scroll + no horizontal overflow + screenshot gallery
-    await page.goto(`/id/products/${slug}`);
+    // Check Inquiries tab shows details & delete action
+    await page.getByRole('button', { name: 'Inquiries' }).click();
+    await expect(page.locator('h2')).toContainText(/Permintaan Masuk/i);
+    await expect(page.locator('body')).toContainText('Playwright E2E Client');
+
+    // Verify dynamic 301 redirect actually routes /legacy-${slug} -> /id/products/${slug}
+    await page.goto(`/legacy-${slug}`);
+    await expect(page).toHaveURL(new RegExp(`/id/products/${slug}`));
     await expect(page.locator('h1')).toContainText('E2E Test Product Edited');
     await expect(page.locator('body')).toContainText('Masalah E2E terupdate via editor lengkap.');
     await expect(page.locator('body')).toContainText('Pembaruan lengkap dari Admin CMS.');

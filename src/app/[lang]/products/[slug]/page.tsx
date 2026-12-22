@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { maybeApplyDynamicRedirect } from '@/lib/cms/redirects';
 import { BookOpen, Check, ChevronDown, Code2, Download, ExternalLink, History, Layers, Sparkles } from 'lucide-react';
 import { getPublishedProductBySlug, getPublishedProducts } from '@/db/queries';
 import { formatMetadataTitle, getDictionary, type Lang } from '@/lib/i18n';
@@ -65,7 +66,10 @@ export default async function ProductDetailPage({
     getPublishedProducts(lang),
   ]);
 
-  if (!product) notFound();
+  if (!product) {
+    await maybeApplyDynamicRedirect(`/${lang}/products/${slug}`);
+    notFound();
+  }
 
   const related = allProducts.filter((p) => p.slug !== product.slug).slice(0, 3);
   const statusLabel = dict.statusLabels[product.status] ?? product.status;

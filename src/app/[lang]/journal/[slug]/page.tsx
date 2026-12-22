@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { maybeApplyDynamicRedirect } from '@/lib/cms/redirects';
 import { Download, Share2 } from 'lucide-react';
 import { getPublishedArticleBySlug, getPublishedArticles } from '@/db/queries';
 import { formatMetadataTitle, getDictionary, type Lang } from '@/lib/i18n';
@@ -50,7 +51,10 @@ export default async function JournalArticlePage({
     getPublishedArticles(lang),
   ]);
 
-  if (!article) notFound();
+  if (!article) {
+    await maybeApplyDynamicRedirect(`/${lang}/journal/${slug}`);
+    notFound();
+  }
 
   const { html, toc } = renderMarkdownWithToc(article.bodyMd);
   const related = allArticles.filter((a) => a.slug !== article.slug).slice(0, 2);

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { getDb } from '@/db/client';
 import { redirects } from '@/db/schema';
 import { recordAuditLog, requireAdminApi } from '@/lib/security/auth';
@@ -32,6 +32,18 @@ export async function POST(req: Request) {
   if (!parsed.success) {
     return NextResponse.json({ error: { code: 'VALIDATION_ERROR', details: parsed.error.flatten() } }, { status: 400 });
   }
+
+  if (parsed.data.sourcePath === parsed.data.targetPath) {
+    return NextResponse.json(
+      { error: { code: 'REDIRECT_LOOP', message: 'Source path dan Target path tidak boleh sama.' } },
+      { status: 400 },
+    );
+  }
+
+  // Clean up any stale reverse rule (targetPath -> sourcePath) to prevent 2-hop loops
+  await db
+    .delete(redirects)
+    .where(and(eq(redirects.sourcePath, parsed.data.targetPath), eq(redirects.targetPath, parsed.data.sourcePath)));
 
   await db
     .insert(redirects)

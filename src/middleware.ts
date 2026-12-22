@@ -53,6 +53,7 @@ export function middleware(request: NextRequest) {
   const requestHeaders = new Headers(request.headers);
   const detectedLang = pathname === '/en' || pathname.startsWith('/en/') ? 'en' : 'id';
   requestHeaders.set('x-ansor-lang', detectedLang);
+  requestHeaders.set('x-ansor-pathname', pathname);
 
   const response = NextResponse.next({
     request: {
