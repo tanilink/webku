@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 const EXPECTED_ORIGIN = new URL(process.env.E2E_BASE_URL || 'http://127.0.0.1:3100').origin;
-const ROUTES_TO_MEASURE = ['/id', '/id/products', '/en/products/smart-hpp', '/id/journal/layar-retak', '/id/services', '/id/contact'];
+const ROUTES_TO_MEASURE = ['/id', '/id/products', '/en/products/smart-hpp', '/id/ecosystem', '/id/journal/layar-retak', '/id/services', '/id/contact'];
 
 test.describe('Core Web Vitals & Accessibility Telemetry', () => {
   test.beforeAll(async ({ request }) => {

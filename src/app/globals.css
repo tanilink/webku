@@ -1241,6 +1241,175 @@ dialog.lightbox-dialog[open] {
   transition: width 0.1s linear;
 }
 
+/* ---------- Ecosystem Story & Animated Topology ---------- */
+@keyframes ecoDashFlow {
+  to {
+    stroke-dashoffset: -36;
+  }
+}
+
+@keyframes ecoPulseRing {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.72;
+  }
+  70% {
+    transform: scale(1.18);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.18);
+    opacity: 0;
+  }
+}
+
+@keyframes ecoFloatSoft {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.eco-grid-bg {
+  background-image:
+    radial-gradient(circle at 80% 20%, rgba(234, 179, 8, 0.16), transparent 46%),
+    linear-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+  background-size: 100% 100%, 34px 34px, 34px 34px;
+}
+
+.eco-svg-shell {
+  position: relative;
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  border: 1px solid rgba(228, 168, 59, 0.28);
+  box-shadow: var(--shadow-hover);
+}
+
+.eco-edge-active {
+  stroke-dasharray: 8 6;
+  animation: ecoDashFlow 1.4s linear infinite;
+}
+
+.eco-hub-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ecoPulseRing 2.6s ease-out infinite;
+}
+
+.eco-node-group {
+  cursor: pointer;
+  transition: opacity 0.25s var(--ease);
+}
+
+.eco-node-pill {
+  transition: transform 0.25s var(--ease), fill 0.25s, stroke 0.25s;
+}
+
+.eco-cluster-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.eco-story-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+
+@media (min-width: 900px) {
+  .eco-story-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.eco-chapter-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl);
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: var(--shadow-card);
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.28s var(--ease), border-color 0.28s, box-shadow 0.28s;
+}
+
+.eco-chapter-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--accent-border);
+  box-shadow: var(--shadow-hover);
+}
+
+.eco-chapter-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--accent-strong);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.eco-flow-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-2);
+  border: 1px dashed var(--border-strong);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.eco-linked-app {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+  transition: border-color 0.2s, transform 0.2s;
+}
+
+.eco-linked-app:hover {
+  border-color: var(--accent);
+  transform: translateX(3px);
+}
+
+.eco-pipeline-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+@media (min-width: 768px) {
+  .eco-pipeline-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.eco-pipeline-step {
+  background: rgba(255, 253, 248, 0.06);
+  border: 1px solid rgba(255, 253, 248, 0.14);
+  border-radius: var(--radius-lg);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 /* ---------- Motion & Reduced Motion ---------- */
 @keyframes fadeSlideDown {
   from { opacity: 0; transform: translateY(-6px); }

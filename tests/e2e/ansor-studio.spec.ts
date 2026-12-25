@@ -121,6 +121,12 @@ test.describe('Ansor Studio 2.0 — Public & Bilingual User Journeys', () => {
 
     await page.goto('/id/ecosystem');
     await expect(page.locator('svg[aria-label*="Ecosystem"]')).toBeVisible();
+    await page.getByRole('tab', { name: /Kasir, Kuliner & Laundry/i }).click();
+    await expect(page.locator('h2', { hasText: 'POS, HPP & F&B' })).toBeVisible();
+    await expect(page.locator('body')).toContainText('Bab 01');
+    await expect(page.locator('body')).toContainText('Bab 04');
+    const ecoOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+    expect(ecoOverflow).toBe(false);
 
     await page.goto('/id/lab');
     await expect(page.locator('h1')).toContainText('Innovation Lab');
