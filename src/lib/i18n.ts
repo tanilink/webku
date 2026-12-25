@@ -51,6 +51,13 @@ export interface Dictionary {
     tableOfContents: string;
     relatedContent: string;
     shareArticle: string;
+    prevPage: string;
+    nextPage: string;
+    showAllPages: string;
+    pagedMode: string;
+    pageWord: string;
+    ofWord: string;
+    pageNavAria: string;
   };
   statusLabels: Record<string, string>;
   journalCategories: Record<string, string>;
@@ -91,6 +98,13 @@ const DICTIONARIES: Record<Lang, Dictionary> = {
       tableOfContents: 'Daftar Isi',
       relatedContent: 'Konten Terkait',
       shareArticle: 'Bagikan Artikel',
+      prevPage: 'Sebelumnya',
+      nextPage: 'Berikutnya',
+      showAllPages: 'Baca Utuh',
+      pagedMode: 'Mode Halaman',
+      pageWord: 'Halaman',
+      ofWord: 'dari',
+      pageNavAria: 'Navigasi halaman jurnal',
     },
     statusLabels: {
       live: 'Live',
@@ -144,6 +158,13 @@ const DICTIONARIES: Record<Lang, Dictionary> = {
       tableOfContents: 'Table of Contents',
       relatedContent: 'Related Content',
       shareArticle: 'Share Article',
+      prevPage: 'Previous',
+      nextPage: 'Next',
+      showAllPages: 'Full Article',
+      pagedMode: 'Paged View',
+      pageWord: 'Page',
+      ofWord: 'of',
+      pageNavAria: 'Journal page navigation',
     },
     statusLabels: {
       live: 'Live',

@@ -9,6 +9,8 @@ import { renderMarkdownWithToc, sanitizeUrl } from '@/lib/security/sanitize';
 import { Breadcrumb } from '@/components/layout/Breadcrumb';
 import { ReadingProgress } from '@/components/content/ReadingProgress';
 import { AudioNarrationBar } from '@/components/content/AudioNarrationBar';
+import { JournalPagedReader } from '@/components/content/JournalPagedReader';
+import { splitJournalHtmlIntoPages } from '@/lib/cms/journal-pagination';
 
 export const dynamic = 'force-dynamic';
 
@@ -57,6 +59,7 @@ export default async function JournalArticlePage({
   }
 
   const { html, toc } = renderMarkdownWithToc(article.bodyMd);
+  const pages = splitJournalHtmlIntoPages(html);
   const related = allArticles.filter((a) => a.slug !== article.slug).slice(0, 2);
   const shareUrl = encodeURIComponent(`https://ansor.studio/${lang}/journal/${article.slug}`);
   const shareTitle = encodeURIComponent(article.title);
@@ -143,24 +146,21 @@ export default async function JournalArticlePage({
 
         {article.audioEnabled && <AudioNarrationBar targetSelector="#articleBody" />}
 
-        <div style={{ display: 'grid', gridTemplateColumns: toc.length ? 'minmax(0, 1fr)' : '1fr', gap: 24 }}>
-          {toc.length > 0 && (
-            <aside className="surface-card" aria-label={dict.common.tableOfContents}>
-              <h2 style={{ fontSize: '1rem', marginBottom: 10 }}>{dict.common.tableOfContents}</h2>
-              <ul style={{ listStyle: 'none', display: 'flex', flexWrap: 'wrap', gap: '8px 16px' }}>
-                {toc.map((h) => (
-                  <li key={h.id} style={{ fontSize: '0.86rem' }}>
-                    <a href={`#${h.id}`} style={{ color: 'var(--accent-strong)', fontWeight: 600 }}>
-                      {h.text}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </aside>
-          )}
-
-          <div id="articleBody" className="surface-card prose" style={{ padding: '28px 32px' }} dangerouslySetInnerHTML={{ __html: html }} />
-        </div>
+        <JournalPagedReader
+          toc={toc}
+          pages={pages}
+          fullHtml={html}
+          labels={{
+            tableOfContents: dict.common.tableOfContents,
+            prevPage: dict.common.prevPage,
+            nextPage: dict.common.nextPage,
+            showAll: dict.common.showAllPages,
+            pagedMode: dict.common.pagedMode,
+            pageLabel: dict.common.pageWord,
+            ofLabel: dict.common.ofWord,
+            pageNavLabel: dict.common.pageNavAria,
+          }}
+        />
 
         {/* Tags & Social Share */}
         <div className="surface-card" style={{ marginTop: 24, display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 14 }}>

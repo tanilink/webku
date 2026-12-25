@@ -1410,6 +1410,111 @@ dialog.lightbox-dialog[open] {
   gap: 8px;
 }
 
+/* ---------- Journal Multi-Page Pagination ---------- */
+.journal-reader-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+
+.journal-pager-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 18px;
+  padding: 14px 20px;
+  background: var(--bg-surface-2);
+}
+
+.journal-pager-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.journal-pager-kicker {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--accent-strong);
+}
+
+.journal-pager-title {
+  font-size: 0.94rem;
+  color: var(--text-primary);
+  overflow-wrap: break-word;
+}
+
+.journal-pager-bottom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+}
+
+.journal-pager-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.journal-page-btn {
+  min-width: 36px;
+  height: 36px;
+  padding: 0 11px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+
+.journal-page-btn:hover {
+  border-color: var(--accent-strong);
+  color: var(--text-primary);
+  transform: translateY(-1px);
+}
+
+.journal-page-btn.active {
+  background: var(--forest);
+  color: var(--forest-text);
+  border-color: var(--forest);
+  box-shadow: 0 4px 12px rgba(20, 42, 34, 0.18);
+}
+
+[data-theme="dark"] .journal-page-btn.active {
+  background: var(--accent);
+  color: #111f19;
+  border-color: var(--accent);
+}
+
+@media (max-width: 640px) {
+  .journal-pager-bottom {
+    justify-content: center;
+  }
+  .journal-pager-arrow {
+    flex: 1 1 42%;
+    justify-content: center;
+  }
+  .journal-pager-pills {
+    width: 100%;
+    justify-content: center;
+    order: -1;
+  }
+}
+
 /* ---------- Motion & Reduced Motion ---------- */
 @keyframes fadeSlideDown {
   from { opacity: 0; transform: translateY(-6px); }

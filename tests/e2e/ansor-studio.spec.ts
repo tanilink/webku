@@ -240,12 +240,18 @@ test.describe('Ansor Studio 2.0 — Admin CMS & Authorization E2E', () => {
         slug: artSlug,
         category: 'engineering',
         workflowState: 'published',
-        readingMinutes: 4,
+        readingMinutes: 8,
         tags: ['e2e-tag'],
         id: {
           title: 'Artikel E2E Template AI',
           excerpt: 'Ringkasan artikel hasil AI template.',
-          bodyMd: '## Bagian E2E\nKonten jurnal otomatis dari template AI.',
+          bodyMd: [
+            '## Bagian E2E Halaman Satu',
+            'Konten jurnal otomatis dari template AI pada halaman pertama.',
+            '<!-- page -->',
+            '## Bagian E2E Halaman Dua',
+            'Konten halaman kedua yang hanya muncul setelah diklik.',
+          ].join('\n\n'),
         },
       }),
     );
@@ -255,7 +261,13 @@ test.describe('Ansor Studio 2.0 — Admin CMS & Authorization E2E', () => {
 
     await page.goto(`/id/journal/${artSlug}`);
     await expect(page.locator('h1')).toContainText('Artikel E2E Template AI');
-    await expect(page.locator('body')).toContainText('Konten jurnal otomatis dari template AI.');
+    await expect(page.locator('#articleBody')).toContainText('Konten jurnal otomatis dari template AI pada halaman pertama.');
+    await expect(page.locator('#articleBody')).not.toContainText('Konten halaman kedua yang hanya muncul setelah diklik.');
+    await page.locator('.journal-pager-bottom').getByRole('button', { name: '2', exact: true }).click();
+    await expect(page.locator('#articleBody')).toContainText('Konten halaman kedua yang hanya muncul setelah diklik.');
+    await page.getByRole('button', { name: /Baca Utuh/i }).click();
+    await expect(page.locator('#articleBody')).toContainText('Konten jurnal otomatis dari template AI pada halaman pertama.');
+    await expect(page.locator('#articleBody')).toContainText('Konten halaman kedua yang hanya muncul setelah diklik.');
     await expect(page.locator('body')).toContainText('#e2e-tag');
   });
 });
